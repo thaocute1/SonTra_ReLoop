@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../domain/trip.dart';
+import 'map_tile.dart';
 
 // Web Mercator coordinates shared by OSM raster tiles and the route overlay.
 Offset mercator(double lat, double lon) {
@@ -89,13 +90,7 @@ class TripMap extends StatelessWidget {
                         top: y * 256 - origin.dy,
                         width: 256,
                         height: 256,
-                        child: Image.network(
-                            'https://tile.openstreetmap.org/$zoom/$x/$y.png',
-                            headers: const {
-                              'User-Agent': 'SonTraReLoop/0.1 (trekking mobile)'
-                            },
-                            errorBuilder: (_, error, stack) =>
-                                const SizedBox())),
+                        child: MapTile(zoom: zoom, x: x, y: y)),
                 Positioned.fill(
                     child: CustomPaint(
                         painter: _RoutePainter(points.map(local).toList()))),
@@ -123,7 +118,7 @@ class TripMap extends StatelessWidget {
                     bottom: 4,
                     child: ColoredBox(
                         color: Colors.white,
-                        child: Text('© OpenStreetMap contributors',
+                        child: Text('© OpenStreetMap contributors / OSM Deutschland',
                             style: TextStyle(fontSize: 10)))),
                 const Positioned(
                     left: 8,

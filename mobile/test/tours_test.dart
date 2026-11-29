@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:son_tra_trail_quest/dashboard/pages/safe_trekking_page.dart';
 import 'package:http/http.dart' as http;
 import 'package:son_tra_trail_quest/auth/data/services/auth_session.dart';
 
@@ -8,6 +10,33 @@ import 'package:son_tra_trail_quest/tours/domain/repositories/tour_repository.da
 import 'package:son_tra_trail_quest/tours/domain/usecases/get_safe_tours_use_case.dart';
 
 void main() {
+  testWidgets('participation filter shows tours of the backend tour_type',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: SafeTrekkingPage(
+            repository: _FakeRepository([
+      Tour.fromJson(
+          {'id': 1, 'title': 'Solo route', 'tour_type': 'individual'}),
+      Tour.fromJson({'id': 2, 'title': 'Family route', 'tour_type': 'family'}),
+      Tour.fromJson(
+          {'id': 3, 'title': 'Company route', 'tour_type': 'corporate'}),
+    ]))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gia đình'));
+    await tester.pumpAndSettle();
+    expect(find.text('Family route'), findsOneWidget);
+    expect(find.text('Solo route'), findsNothing);
+    expect(find.text('Company route'), findsNothing);
+    await tester.tap(find.text('Doanh nghiệp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Company route'), findsOneWidget);
+    expect(find.text('Family route'), findsNothing);
+    await tester.tap(find.text('Cá nhân'));
+    await tester.pumpAndSettle();
+    expect(find.text('Solo route'), findsOneWidget);
+    expect(find.text('Company route'), findsNothing);
+  });
+
   tearDown(AuthSession.clear);
 
   test('list and detail include session token and canonical API paths',

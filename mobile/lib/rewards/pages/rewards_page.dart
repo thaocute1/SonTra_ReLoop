@@ -73,20 +73,6 @@ class _RewardsPageState extends State<RewardsPage> {
                       fontWeight: FontWeight.w800),
                 ),
               ),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                      value: 'reward', label: Text('Đổi phần thưởng')),
-                  ButtonSegment(
-                      value: 'recycle', label: Text('Sản phẩm Tái chế')),
-                ],
-                selected: const {'reward'},
-                onSelectionChanged: (_) {},
-                style: ButtonStyle(
-                    textStyle:
-                        WidgetStateProperty.all(const TextStyle(fontSize: 10))),
-              ),
               const SizedBox(height: 22),
               const Text('Ưu đãi dành cho bạn',
                   style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),

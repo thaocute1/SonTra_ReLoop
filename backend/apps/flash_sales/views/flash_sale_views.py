@@ -21,7 +21,10 @@ class ActiveFlashSaleSessionView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
-        return Response({'status': 'success', 'data': FlashSaleService.get_active_session()})
+        data = FlashSaleService.get_active_session()
+        if request.query_params.get('include_sessions') == 'true':
+            data['sessions'] = FlashSaleService.get_public_sessions()
+        return Response({'status': 'success', 'data': data})
 
 
 class FlashSaleStreamView(APIView):

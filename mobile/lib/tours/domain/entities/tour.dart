@@ -12,6 +12,7 @@ class Tour {
     required this.priceFormatted,
     required this.checkpoints,
     this.schedules = const [],
+    this.tourType = 'individual',
   });
 
   factory Tour.fromJson(Map<String, dynamic> json) {
@@ -23,6 +24,7 @@ class Tour {
         .toList();
     return Tour(
       id: _int(json['id']),
+      tourType: _string(json['tour_type'], 'individual'),
       title: _string(json['title'], 'Cung đường Sơn Trà'),
       description: _string(json['description']),
       imageUrl:
@@ -50,6 +52,14 @@ class Tour {
   }
 
   final int id;
+  final String tourType;
+  String get tourTypeLabel =>
+      const {
+        'individual': 'Cá nhân',
+        'family': 'Gia đình',
+        'corporate': 'Doanh nghiệp',
+      }[tourType] ??
+      'Cá nhân';
   final String title;
   final String description;
   final String imageUrl;

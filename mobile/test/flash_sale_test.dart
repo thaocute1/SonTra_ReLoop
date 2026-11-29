@@ -66,6 +66,103 @@ FlashSaleRepository repository({required bool live}) => FlashSaleRepository(
 
 void main() {
   testWidgets(
+      'selecting a session changes offers and prevents upcoming booking',
+      (tester) async {
+    final now = DateTime.now().toUtc();
+    final repo = FlashSaleRepository(client: MockClient((request) async {
+      expect(request.url.queryParameters['include_sessions'], 'true');
+      return jsonResponse({
+        'data': {
+          'sessions': [
+            {
+              'id': 1,
+              'session_name': 'Phiên sáng',
+              'is_live': true,
+              'start_time':
+                  now.subtract(const Duration(hours: 1)).toIso8601String(),
+              'end_time': now.add(const Duration(hours: 1)).toIso8601String(),
+              'items': [
+                {...offer, 'tour_title': 'Live tour'}
+              ]
+            },
+            {
+              'id': 2,
+              'session_name': 'Phiên chiều',
+              'is_live': false,
+              'start_time': now.add(const Duration(hours: 2)).toIso8601String(),
+              'end_time': now.add(const Duration(hours: 3)).toIso8601String(),
+              'items': [
+                {...offer, 'tour_title': 'Upcoming tour'}
+              ]
+            },
+          ]
+        }
+      });
+    }));
+    await tester.pumpWidget(MaterialApp(home: FlashSalePage(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('Live tour'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('flash-session-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Upcoming tour'), findsOneWidget);
+    expect(find.text('Live tour'), findsNothing);
+    expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sắp mở'))
+            .onPressed,
+        isNull);
+    await tester.tap(find.byKey(const ValueKey('flash-session-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Live tour'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('flash sale filters offers by backend tour type', (tester) async {
+    final repo = FlashSaleRepository(
+        client: MockClient((_) async => jsonResponse({
+              'data': {
+                'session': {
+                  'is_live': true,
+                  'time_remaining_seconds': 600,
+                  'items': [
+                    {
+                      ...offer,
+                      'tour_title': 'Solo offer',
+                      'tour_type': 'individual'
+                    },
+                    {
+                      ...offer,
+                      'id': 10,
+                      'tour_title': 'Family offer',
+                      'tour_type': 'family'
+                    },
+                    {
+                      ...offer,
+                      'id': 11,
+                      'tour_title': 'Company offer',
+                      'tour_type': 'corporate'
+                    },
+                  ],
+                }
+              },
+            })));
+    await tester.pumpWidget(MaterialApp(home: FlashSalePage(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('Solo offer'), findsOneWidget);
+    expect(find.text('Family offer'), findsNothing);
+    await tester.tap(find.text('Gia đình'));
+    await tester.pumpAndSettle();
+    expect(find.text('Family offer'), findsOneWidget);
+    expect(find.text('Solo offer'), findsNothing);
+    await tester.tap(find.text('Doanh nghiệp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Company offer'), findsOneWidget);
+    expect(find.text('Family offer'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
       'live offer opens booking with the backend campaign item and promo price',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -73,9 +170,20 @@ void main() {
             repository: repository(live: true), tours: TestTours())));
     await tester.pumpAndSettle();
     expect(find.text('Tour Sơn Trà'), findsWidgets);
+    await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Hết suất'), 150,
+        scrollable: find
+            .descendant(
+                of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first);
     final soldOut = tester
         .widget<FilledButton>(find.widgetWithText(FilledButton, 'Hết suất'));
     expect(soldOut.onPressed, isNull);
+    await tester.scrollUntilVisible(find.text('Đặt ngay'), -150,
+        scrollable: find
+            .descendant(
+                of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first);
     await tester.tap(find.text('Đặt ngay'));
     await tester.pumpAndSettle();
     final booking = tester.widget<BookingPage>(find.byType(BookingPage));
@@ -135,11 +243,17 @@ void main() {
             tour: tour,
             flashSaleItem: FlashSaleItem.fromJson(offer),
             repository: bookingRepo)));
+    await tester.scrollUntilVisible(find.text('Thông tin khách hàng'), 150,
+        scrollable: find
+            .descendant(
+                of: find.byType(ListView), matching: find.byType(Scrollable))
+            .first);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Khach Test');
     await tester.enterText(fields.at(1), '0901234567');
     final submit = find.text('Tiếp tục thanh toán');
-    await tester.scrollUntilVisible(submit, 120,
+    await tester.scrollUntilVisible(
+        find.text('Tổng thanh toán: 299.000 đ'), 120,
         scrollable: find
             .descendant(
                 of: find.byType(ListView), matching: find.byType(Scrollable))

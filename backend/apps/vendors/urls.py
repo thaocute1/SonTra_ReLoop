@@ -7,6 +7,7 @@ from .views.vendor_views import (
     VendorApplicationReviewView,
     VendorCompanyProfileView,
     VendorGuidesView,
+    VendorGuideDetailView,
     GuideTeamView,
     VendorDashboardView,
     VendorBookingsListView,
@@ -42,6 +43,7 @@ urlpatterns = [
     path('dashboard/', VendorDashboardView.as_view(), name='vendor-dashboard'),
     path('profile/', VendorCompanyProfileView.as_view(), name='vendor-company-profile'),
     path('guides/', VendorGuidesView.as_view(), name='vendor-guides'),
+    path('guides/<int:guide_id>/', VendorGuideDetailView.as_view(), name='vendor-guide-detail'),
     path('guide/team/', GuideTeamView.as_view(), name='guide-team'),
 
     # 5. Lịch và Đơn đặt tour của Vendor

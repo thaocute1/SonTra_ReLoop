@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../guide/domain/trip.dart';
 import '../../guide/pages/trip_map.dart';
 import '../domain/vendor_repository.dart';
-import 'vendor_action_form.dart';
+import 'checkpoint_map_picker.dart';
 
 Widget vendorRoutePreview(VendorRecord tour) {
   final checkpoints = vendorRecords(tour['checkpoints']);
@@ -29,33 +29,90 @@ class VendorRouteEditor extends StatefulWidget {
 
 class _VendorRouteEditorState extends State<VendorRouteEditor> {
   final _points = <VendorRecord>[];
-  Future<void> _point({int? index}) async {
-    final point = await showDialog<VendorRecord>(
+  Future<void> _suggestRoute() async {
+    final apply = await showModalBottomSheet<bool>(
         context: context,
-        builder: (_) => VendorActionForm(
-            title: index == null ? 'Thêm checkpoint GPS' : 'Sửa checkpoint GPS',
-            fields: const {
-              'name': 'Tên trạm',
-              'lat': 'Vĩ độ',
-              'lng': 'Kinh độ',
-              'radius_tolerance_m': 'Bán kính quét GPS'
-            },
-            initial: index == null
-                ? const {
-                    'lat': 16.1042,
-                    'lng': 108.2543,
-                    'radius_tolerance_m': 30
-                  }
-                : _points[index],
-            bounds: const {'lat': (-85, 85), 'lng': (-180, 180)},
-            choices: const {
-              'radius_tolerance_m': {
-                '20': '20m',
-                '30': '30m',
-                '50': '50m',
-                '100': '100m'
-              }
-            }));
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+                child: SingleChildScrollView(
+                    child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Tuyến gợi ý Sơn Trà – Đỉnh Bàn Cờ',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 12),
+                    vendorRoutePreview({'checkpoints': _suggestedPoints}),
+                    const SizedBox(height: 12),
+                    for (final (i, point) in _suggestedPoints.indexed)
+                      Text('${i + 1}. ${point['name']}'),
+                    const SizedBox(height: 12),
+                    const Text(
+                        'Tuyến mẫu gồm các checkpoint, đường nối không phải chỉ dẫn đường mòn. Bạn có thể chỉnh từng trạm trên bản đồ.'),
+                    if (_points.isNotEmpty)
+                      const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                              'Áp dụng sẽ thay thế các trạm đang thiết lập.')),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                            onPressed: () => Navigator.pop(context, true),
+                            icon: const Icon(Icons.auto_fix_high),
+                            label: const Text('Áp dụng tuyến gợi ý'))),
+                  ]),
+            ))));
+    if (apply == true && mounted) {
+      setState(() {
+        _points
+          ..clear()
+          ..addAll(_suggestedPoints
+              .map((point) => Map<String, dynamic>.from(point)));
+      });
+    }
+  }
+
+  static const _suggestedPoints = <VendorRecord>[
+    {
+      'name': 'Chân dốc Hoàng Sa (Thọ Quang)',
+      'lat': 16.1018,
+      'lng': 108.2530,
+      'radius_tolerance_m': 30,
+      'desc': 'Điểm danh tập kết xuất phát'
+    },
+    {
+      'name': 'Trạm kiểm lâm Suối Lớn',
+      'lat': 16.1105,
+      'lng': 108.2610,
+      'radius_tolerance_m': 30,
+      'desc': 'Trạm dừng chân kiểm tra nước'
+    },
+    {
+      'name': 'Vọng cảnh vịnh Đà Nẵng',
+      'lat': 16.1180,
+      'lng': 108.2720,
+      'radius_tolerance_m': 30,
+      'desc': 'Điểm ngắm voọc chà vá'
+    },
+    {
+      'name': 'Đỉnh Bàn Cờ (độ cao 700m)',
+      'lat': 16.1215,
+      'lng': 108.2810,
+      'radius_tolerance_m': 50,
+      'desc': 'Đích đến check-in hoàng hôn'
+    },
+  ];
+  Future<void> _point({int? index}) async {
+    final point = await Navigator.push<VendorRecord>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CheckpointMapPicker(
+              initial: index == null ? null : _points[index], points: _points),
+        ));
     if (point != null && mounted) {
       setState(() {
         point['radius_tolerance_m'] =
@@ -76,6 +133,10 @@ class _VendorRouteEditorState extends State<VendorRouteEditor> {
         const Text(
             'Thiết lập các trạm theo thứ tự đi qua. Trạm đầu là điểm xuất phát và trạm cuối là điểm kết thúc.'),
         const SizedBox(height: 12),
+        OutlinedButton.icon(
+            onPressed: _suggestRoute,
+            icon: const Icon(Icons.auto_fix_high),
+            label: const Text('Tự động chọn tuyến gợi ý')),
         if (_points.isNotEmpty) vendorRoutePreview({'checkpoints': _points}),
         for (final (index, point) in _points.indexed)
           ListTile(

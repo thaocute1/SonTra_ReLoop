@@ -9,6 +9,27 @@ import 'package:son_tra_trail_quest/profile/pages/profile_history_page.dart';
 import 'package:son_tra_trail_quest/profile/pages/refund_request_page.dart';
 
 void main() {
+  testWidgets('payment history opens trip history and returns with back',
+      (tester) async {
+    final repository = ProfileRepository(
+        client: MockClient((_) async => http.Response('{"data":[]}', 200)));
+    await tester.pumpWidget(MaterialApp(
+        home:
+            ProfileHistoryPage(repository: repository, paymentHistory: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử thanh toán'), findsOneWidget);
+    await tester.tap(find.text('Lịch sử chuyến đi'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<ProfileHistoryPage>(find.byType(ProfileHistoryPage))
+            .paymentHistory,
+        isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử thanh toán'), findsOneWidget);
+  });
+
   testWidgets('paid VNPay booking sends a request and shows it awaiting admin',
       (tester) async {
     var requested = false;
@@ -16,7 +37,7 @@ void main() {
       if (request.method == 'POST') {
         expect(
             request.url.path, '/api/v1/tours/my-bookings/12/refund-request/');
-        expect(jsonDecode(request.body), {'reason': 'Đổi lịch'});
+        expect(jsonDecode(request.body), {'reason': 'Tôi có việc đột xuất'});
         requested = true;
         return http.Response('{"status":"success"}', 200);
       }
@@ -52,7 +73,15 @@ void main() {
     await tester.tap(refund);
     await tester.pumpAndSettle();
     expect(find.text('Số tài khoản'), findsNothing);
-    await tester.enterText(find.byType(TextFormField), 'Đổi lịch');
+    expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(find.text('Gửi yêu cầu hoàn tiền'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng chọn lý do hoàn tiền.'), findsOneWidget);
+    expect(requested, isFalse);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tôi có việc đột xuất').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Gửi yêu cầu hoàn tiền'));
     await tester.pumpAndSettle();
     expect(find.text('Chờ duyệt hoàn tiền'), findsOneWidget);

@@ -7,9 +7,12 @@ import 'refund_request_page.dart';
 
 class ProfileHistoryPage extends StatefulWidget {
   const ProfileHistoryPage(
-      {super.key, this.repository = const ProfileRepository()});
+      {super.key,
+      this.repository = const ProfileRepository(),
+      this.paymentHistory = false});
 
   final ProfileRepository repository;
+  final bool paymentHistory;
 
   @override
   State<ProfileHistoryPage> createState() => _ProfileHistoryPageState();
@@ -58,101 +61,133 @@ class _ProfileHistoryPageState extends State<ProfileHistoryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Lịch sử chuyến đi'), actions: [
-          IconButton(
-              onPressed: _reload,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Làm mới'),
+        appBar: AppBar(
+            title: Text(widget.paymentHistory
+                ? 'Lịch sử thanh toán'
+                : 'Lịch sử chuyến đi'),
+            actions: [
+              IconButton(
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Làm mới'),
+            ]),
+        body: Column(children: [
+          if (widget.paymentHistory)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.history, color: Color(0xFF4E7567)),
+                  title: const Text('Lịch sử chuyến đi'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ProfileHistoryPage(repository: widget.repository),
+                      )),
+                ),
+              ),
+            ),
+          Expanded(
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: _history,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(child: Text('${snapshot.error}'));
+              }
+              if (snapshot.connectionState == ConnectionState.waiting ||
+                  !snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final items = snapshot.data!;
+              if (items.isEmpty) {
+                return Center(
+                    child: Text(widget.paymentHistory
+                        ? 'Chưa có lịch sử thanh toán.'
+                        : 'Chưa có chuyến đi nào.'));
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: items.length,
+                itemBuilder: (_, index) {
+                  final item = items[index];
+                  final booking = BookingResult.fromJson(item,
+                      scheduleId: int.tryParse('${item['schedule_id']}') ?? 0);
+                  final bookingId = int.tryParse('${item['id']}') ?? 0;
+                  final gateway = '${item['payment_method'] ?? 'payos'}';
+                  final refund = item['refund_status'] ?? 'none';
+                  final canRefund = bookingId > 0 &&
+                      item['payment_status'] == 'paid' &&
+                      item['status'] == 'confirmed' &&
+                      ['none', 'rejected'].contains(refund);
+                  final transaction = item['payment_transaction'];
+                  final simulated = transaction is Map &&
+                      '${transaction['refund_provider_mode']}'
+                          .endsWith('_mock');
+                  final refundLabel = simulated && refund == 'refunded'
+                      ? 'Đã hoàn tiền mô phỏng'
+                      : '${item['refund_status_label'] ?? refund}';
+                  final canResume = item['payment_method'] == 'vnpay' &&
+                      item['payment_status'] == 'pending' &&
+                      item['status'] != 'cancelled' &&
+                      booking.orderId > 0;
+                  return Card(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            leading:
+                                const CircleAvatar(child: Icon(Icons.terrain)),
+                            title: Text(
+                                '${item['tour_title'] ?? item['experience_name'] ?? 'Tour trekking'}'),
+                            subtitle: Text(widget.paymentHistory
+                                ? '${item['order_code'] ?? ''}\n${item['payment_status_label'] ?? item['payment_status'] ?? ''}'
+                                : '${item['departure_date_formatted'] ?? item['booking_date'] ?? ''}\n${item['status_label'] ?? item['status'] ?? ''}'),
+                            isThreeLine: true,
+                            trailing: canResume
+                                ? TextButton(
+                                    onPressed: () => _resumeVNPay(booking),
+                                    child: const Text('Thanh toán VNPay'))
+                                : Text(
+                                    '${item['total_price_formatted'] ?? ''}'),
+                          ),
+                          if (refund != 'none' || canRefund)
+                            Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (refund != 'none')
+                                      Text(refundLabel,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600)),
+                                    if (refund == 'rejected' &&
+                                        item['refund_reason'] is String)
+                                      Text(item['refund_reason'] as String),
+                                    if (refund == 'refunded' &&
+                                        item['refunded_amount'] is num)
+                                      Text(
+                                          '${MaterialLocalizations.of(context).formatDecimal((item['refunded_amount'] as num).toInt())} đ'),
+                                    if (canRefund)
+                                      OutlinedButton.icon(
+                                          icon: const Icon(
+                                              Icons.currency_exchange),
+                                          label:
+                                              const Text('Yêu cầu hoàn tiền'),
+                                          onPressed: () => _requestRefund(
+                                              bookingId,
+                                              booking.bookingCode,
+                                              gateway)),
+                                  ],
+                                )),
+                        ]),
+                  );
+                },
+              );
+            },
+          )),
         ]),
-        body: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _history,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(child: Text('${snapshot.error}'));
-            }
-            if (snapshot.connectionState == ConnectionState.waiting ||
-                !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final items = snapshot.data!;
-            if (items.isEmpty) {
-              return const Center(child: Text('Chưa có chuyến đi nào.'));
-            }
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: items.length,
-              itemBuilder: (_, index) {
-                final item = items[index];
-                final booking = BookingResult.fromJson(item,
-                    scheduleId: int.tryParse('${item['schedule_id']}') ?? 0);
-                final bookingId = int.tryParse('${item['id']}') ?? 0;
-                final gateway = '${item['payment_method'] ?? 'payos'}';
-                final refund = item['refund_status'] ?? 'none';
-                final canRefund = bookingId > 0 &&
-                    item['payment_status'] == 'paid' &&
-                    item['status'] == 'confirmed' &&
-                    ['none', 'rejected'].contains(refund);
-                final transaction = item['payment_transaction'];
-                final simulated = transaction is Map &&
-                    '${transaction['refund_provider_mode']}'.endsWith('_mock');
-                final refundLabel = simulated && refund == 'refunded'
-                    ? 'Đã hoàn tiền mô phỏng'
-                    : '${item['refund_status_label'] ?? refund}';
-                final canResume = item['payment_method'] == 'vnpay' &&
-                    item['payment_status'] == 'pending' &&
-                    item['status'] != 'cancelled' &&
-                    booking.orderId > 0;
-                return Card(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ListTile(
-                          leading:
-                              const CircleAvatar(child: Icon(Icons.terrain)),
-                          title: Text(
-                              '${item['tour_title'] ?? item['experience_name'] ?? 'Tour trekking'}'),
-                          subtitle: Text(
-                              '${item['departure_date_formatted'] ?? item['booking_date'] ?? ''}\n${item['status_label'] ?? item['status'] ?? ''}'),
-                          isThreeLine: true,
-                          trailing: canResume
-                              ? TextButton(
-                                  onPressed: () => _resumeVNPay(booking),
-                                  child: const Text('Thanh toán VNPay'))
-                              : Text('${item['total_price_formatted'] ?? ''}'),
-                        ),
-                        if (refund != 'none' || canRefund)
-                          Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (refund != 'none')
-                                    Text(refundLabel,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600)),
-                                  if (refund == 'rejected' &&
-                                      item['refund_reason'] is String)
-                                    Text(item['refund_reason'] as String),
-                                  if (refund == 'refunded' &&
-                                      item['refunded_amount'] is num)
-                                    Text(
-                                        '${MaterialLocalizations.of(context).formatDecimal((item['refunded_amount'] as num).toInt())} đ'),
-                                  if (canRefund)
-                                    OutlinedButton.icon(
-                                        icon:
-                                            const Icon(Icons.currency_exchange),
-                                        label: const Text('Yêu cầu hoàn tiền'),
-                                        onPressed: () => _requestRefund(
-                                            bookingId,
-                                            booking.bookingCode,
-                                            gateway)),
-                                ],
-                              )),
-                      ]),
-                );
-              },
-            );
-          },
-        ),
       );
 }

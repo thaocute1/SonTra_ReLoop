@@ -108,7 +108,7 @@ class _DashboardPageState extends State<DashboardPage> {
               children: [
                 _buildHomeTab(summary, syncedSummary),
                 SafeTrekkingPage(onBack: () => _handleTabChanged(0)),
-                const MissionListPage(),
+                MissionListPage(onBack: () => _handleTabChanged(0)),
                 const RewardsPage(),
                 ProfilePage(
                   userName: widget.userName ?? 'Phương Thảo',
@@ -526,11 +526,12 @@ class _ChatButton extends StatelessWidget {
       children: [
         FloatingActionButton(
           heroTag: 'dashboard-chat',
+          tooltip: 'Trợ lý AI Sơn Trà',
           onPressed: onPressed,
           mini: true,
           backgroundColor: _DashboardPageState._forest,
           foregroundColor: Colors.white,
-          child: const Icon(Icons.chat_bubble_rounded, size: 19),
+          child: const Icon(Icons.smart_toy_outlined, size: 23),
         ),
         Positioned(
           right: -1,

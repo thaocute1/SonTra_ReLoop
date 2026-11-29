@@ -221,6 +221,22 @@ class VendorGuidesView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
+class VendorGuideDetailView(VendorGuidesView):
+    def get(self, request, guide_id):
+        self._require_vendor(request)
+        guide = VendorGuideService.get_guide(request.user.id, guide_id)
+        return Response({'status': 'success', 'data': VendorGuideSerializer(guide).data})
+
+    def post(self, request, guide_id):
+        from rest_framework.exceptions import MethodNotAllowed
+        raise MethodNotAllowed('POST')
+
+    def delete(self, request, guide_id):
+        self._require_vendor(request)
+        VendorGuideService.delete_guide(request.user.id, guide_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class GuideTeamView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 

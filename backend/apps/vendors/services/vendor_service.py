@@ -215,10 +215,12 @@ class VendorService:
             guests = first_item.quantity if first_item else 0
             recent_list.append({
                 'id': ov.order.order_code,
+                'order_code': ov.order.order_code,
                 'tour_id': f"#{ov.order.order_code}",
                 'customer_name': ov.order.customer.name if ov.order.customer else "Du khách",
                 'experience_name': tour_title,
                 'booking_date': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
+                'booking_date_formatted': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
                 'guests_count': guests,
                 'guests_label': f"{guests} khách",
                 'total_price': int(ov.subtotal),
@@ -353,6 +355,7 @@ class VendorService:
                 'pickup_location': pickup,
                 'experience_name': tour_title,
                 'booking_date': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
+                'booking_date_formatted': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
                 'time_slot': '06:00 - 10:30',
                 'adults_count': qty,
                 'children_count': 0,

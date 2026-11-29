@@ -1,4 +1,8 @@
 from django.db import transaction
+from django.utils import timezone
+from django.db.models import Q
+from rest_framework.exceptions import NotFound, ValidationError
+from apps.tours.models import TourSchedules
 
 from apps.accounts.models.user_models import Users
 from ..models.vendor_models import Guides, Vendors
@@ -10,7 +14,30 @@ class VendorGuideService:
         return Guides.objects.filter(
             vendor__user_id=vendor_user_id,
             vendor__deleted_at__isnull=True,
+            user__deleted_at__isnull=True,
         ).select_related('user').order_by('-created_at')
+
+    @classmethod
+    def get_guide(cls, vendor_user_id, guide_id):
+        guide = cls.list_guides(vendor_user_id).filter(id=guide_id).first()
+        if guide is None:
+            raise NotFound('Không tìm thấy hướng dẫn viên của doanh nghiệp.')
+        return guide
+
+    @classmethod
+    def delete_guide(cls, vendor_user_id, guide_id):
+        with transaction.atomic():
+            guide = cls.list_guides(vendor_user_id).select_for_update(of=('self',)).filter(id=guide_id).first()
+            if guide is None:
+                raise NotFound('Không tìm thấy hướng dẫn viên của doanh nghiệp.')
+            now = timezone.localtime()
+            future = Q(departure_date__gt=now.date()) | Q(departure_date=now.date(), start_time__gte=now.time())
+            if TourSchedules.objects.filter(guide=guide).filter(
+                Q(status='in_progress') | (future & Q(status__in=['open', 'almost_full', 'full']))
+            ).exists():
+                raise ValidationError('Hướng dẫn viên đang có lịch sắp khởi hành hoặc đang dẫn tour. Hãy đổi phân công trước khi xóa.')
+            guide.user.deleted_at = timezone.now()
+            guide.user.save(update_fields=['deleted_at', 'updated_at'])
 
     @staticmethod
     def list_teammates(guide_user_id):

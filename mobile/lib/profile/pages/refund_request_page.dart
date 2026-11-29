@@ -35,7 +35,18 @@ class _RefundRequestPageState extends State<RefundRequestPage> {
   };
 
   final _form = GlobalKey<FormState>();
-  final _reason = TextEditingController();
+  static const _reasons = [
+    'Tôi bận, không thể tham gia',
+    'Tôi có việc đột xuất',
+    'Sức khỏe không đảm bảo',
+    'Thay đổi lịch trình cá nhân',
+    'Có việc gia đình',
+    'Không đủ người tham gia cùng',
+    'Đặt nhầm tour hoặc ngày khởi hành',
+    'Đặt trùng đơn',
+    'Không sắp xếp được phương tiện di chuyển',
+  ];
+  String? _reason;
   final _account = TextEditingController();
   final _holder = TextEditingController();
   String? _bank;
@@ -46,7 +57,6 @@ class _RefundRequestPageState extends State<RefundRequestPage> {
 
   @override
   void dispose() {
-    _reason.dispose();
     _account.dispose();
     _holder.dispose();
     super.dispose();
@@ -64,7 +74,7 @@ class _RefundRequestPageState extends State<RefundRequestPage> {
     });
     try {
       await widget.repository.requestRefund(widget.bookingId, {
-        'reason': _reason.text.trim(),
+        'reason': _reason!,
         if (_needsBank) ...{
           'bank_bin': _bank!,
           'bank_name': _banks[_bank]!,
@@ -97,17 +107,22 @@ class _RefundRequestPageState extends State<RefundRequestPage> {
                     const Text(
                         'Yêu cầu hủy tour và hoàn tiền sẽ được gửi đến quản trị viên để xét duyệt.'),
                     const SizedBox(height: 16),
-                    TextFormField(
-                        hintLocales: const [
-                          Locale('vi', 'VN'),
-                          Locale('en', 'US')
+                    DropdownButtonFormField<String>(
+                        initialValue: _reason,
+                        isExpanded: true,
+                        hint: const Text('Chọn một lý do'),
+                        items: [
+                          for (final reason in _reasons)
+                            DropdownMenuItem(
+                                value: reason,
+                                child: Text(reason, maxLines: 2)),
                         ],
-                        controller: _reason,
-                        enabled: !_sending,
-                        minLines: 3,
-                        maxLines: 5,
-                        maxLength: 1000,
-                        validator: _required,
+                        onChanged: _sending
+                            ? null
+                            : (value) => setState(() => _reason = value),
+                        validator: (value) => value == null
+                            ? 'Vui lòng chọn lý do hoàn tiền.'
+                            : null,
                         decoration: const InputDecoration(
                             labelText: 'Lý do hủy và hoàn tiền',
                             border: OutlineInputBorder())),

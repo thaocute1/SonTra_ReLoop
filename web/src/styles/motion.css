@@ -83,8 +83,8 @@
   animation: motion-fade-up var(--motion-duration-slow) var(--motion-ease-emphasized) both;
 }
 
-/* Scroll-triggered reveal. JavaScript adds the visible state only once. */
-[data-motion-reveal] {
+/* Scroll-triggered reveal. JavaScript adds .js-motion on <html> and the visible state once. */
+html.js-motion [data-motion-reveal] {
   opacity: 0;
   transform: translate3d(0, 30px, 0) scale(.99);
   transition:
@@ -92,7 +92,7 @@
     transform var(--motion-duration-slow) var(--motion-ease-emphasized);
 }
 
-[data-motion-reveal].is-motion-visible {
+html.js-motion [data-motion-reveal].is-motion-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
 }
@@ -233,8 +233,8 @@
     animation: none !important;
   }
 
-  [data-motion-reveal],
-  [data-motion-reveal].is-motion-visible {
+  html.js-motion [data-motion-reveal],
+  html.js-motion [data-motion-reveal].is-motion-visible {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;

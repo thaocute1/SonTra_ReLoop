@@ -7,7 +7,6 @@ import {
   LogOut,
   Menu,
   MessageSquare,
-  Mountain,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -17,6 +16,7 @@ import {
   TrendingUp,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 import { api } from "../lib/axios";
 import NotificationBell from "../components/notifications/NotificationBell";
@@ -121,7 +121,9 @@ export default function VendorDashboardLayout() {
       : pathname.includes("/experiences") || pathname.includes("/routes")
         ? "experiences"
         : pathname.includes("/bookings")
-          ? "bookings"
+          ? currentTab === "flash-sale"
+            ? "flash_sale"
+            : "bookings"
           : pathname.includes("/inbox")
             ? "inbox"
             : pathname.includes("/assistant")
@@ -133,6 +135,7 @@ export default function VendorDashboardLayout() {
     { id: "experiences", label: "Trải nghiệm & GPS", icon: Compass, path: "/vendor/experiences" },
     { id: "guides", label: "Hướng dẫn viên", icon: Users, path: "/vendor/dashboard?tab=guides" },
     { id: "bookings", label: "Lịch & Đơn đặt", icon: CalendarDays, path: "/vendor/bookings" },
+    { id: "flash_sale", label: "Khách Flash Sale", icon: Zap, path: "/vendor/bookings?tab=flash-sale" },
     { id: "revenue", label: "Doanh thu & Đối soát", icon: TrendingUp, path: "/vendor/dashboard?tab=revenue" },
     { id: "reviews", label: "Đánh giá", icon: Star, path: "/vendor/dashboard?tab=reviews" },
     { id: "inbox", label: "Hộp thư điều hành", icon: MessageSquare, path: "/vendor/inbox" },
@@ -182,6 +185,7 @@ export default function VendorDashboardLayout() {
     if (activeKey === "experiences") return "Trải nghiệm & Tuyến GPS";
     if (activeKey === "guides") return "Đội ngũ hướng dẫn viên & Pháp lý";
     if (activeKey === "bookings") return "Lịch & Đơn đặt";
+    if (activeKey === "flash_sale") return "Khách đăng ký Flash Sale";
     if (activeKey === "revenue") return "Doanh thu & Đối soát";
     if (activeKey === "reviews") return "Đánh giá từ du khách";
     if (activeKey === "inbox") return "Hộp thư điều hành chuyến đi";
@@ -221,8 +225,12 @@ export default function VendorDashboardLayout() {
               className="sr-brand-link"
               onClick={() => setSidebarOpen(false)}
             >
-              <span className="sr-brand-mark" aria-hidden="true">
-                <Mountain size={16} strokeWidth={2} />
+              <span className="sr-brand-mark overflow-hidden bg-transparent" aria-hidden="true">
+                <img
+                  src="/assets/figma/landing-logo.png"
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
               </span>
               <span className="sr-brand-copy">
                 <span className="sr-brand-name">Sơn Trà REloop</span>

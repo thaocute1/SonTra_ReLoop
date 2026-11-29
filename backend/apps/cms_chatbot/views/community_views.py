@@ -70,11 +70,14 @@ class CommunityPostListView(APIView):
             location_tag=location_tag,
             current_user=getattr(request, 'user', None),
         )
+        can_post, completed_trips_count = CommunityService.can_user_post(getattr(request, 'user', None))
         serializer = PostListSerializer([post_image_url(request, post) for post in posts], many=True)
         return Response({
             'status': 'success',
             'feed_type': feed_type,
             'count': len(posts),
+            'can_post': can_post,
+            'completed_trips_count': completed_trips_count,
             'data': serializer.data
         })
 
@@ -251,14 +254,25 @@ class IncidentReportCreateView(APIView):
         }, status=status.HTTP_200_OK)
 
     def post(self, request):
-        data = request.data
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         if not data.get('incident_type') or not data.get('description'):
             return Response({
                 'status': 'error',
                 'message': 'Vui lòng chọn loại sự cố và nhập mô tả chi tiết!'
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        incident = CommunityService.report_incident(request.user, data)
+        upload = request.FILES.get('image')
+        image_path = save_post_image(upload) if upload is not None else None
+        try:
+            if image_path:
+                image_id = image_path.removesuffix('.jpg')
+                rel_url = reverse('cms_chatbot:community-post-image', kwargs={'image_id': image_id})
+                data['photo_url'] = request.build_absolute_uri(rel_url)
+            incident = CommunityService.report_incident(request.user, data)
+        except Exception:
+            if image_path:
+                community_image_storage().delete(image_path)
+            raise
         return Response({
             'status': 'success',
             'message': f"Đã gửi báo cáo sự cố thành công! Mã tiếp nhận: #{incident['id']}. Ban Quản Lý Sơn Trà sẽ tiến hành xác minh và xử lý.",

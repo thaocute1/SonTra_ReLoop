@@ -31,6 +31,12 @@ from .review_helpers import (
 )
 
 
+def slugify_vi(value):
+    """Slugify Vietnamese text safely by normalizing đ/Đ before Django slugify."""
+    normalized = str(value or '').replace('đ', 'd').replace('Đ', 'D')
+    return slugify(normalized) or 'trekking-son-tra'
+
+
 class TourService:
     """
     Tầng xử lý nghiệp vụ Quản lý Tour Trekking, Lịch Khởi Hành & Đặt Chỗ
@@ -159,16 +165,30 @@ class TourService:
 
         t_reviews = int(tour_obj.total_reviews or 0)
         t_avg = float(tour_obj.avg_rating) if t_reviews > 0 else 0.0
+        vendor = getattr(tour_obj, 'vendor', None)
+        raw_tour_type = getattr(tour_obj, 'tour_type', None)
+        if raw_tour_type in ('individual', 'family', 'corporate'):
+            tour_type = raw_tour_type
+        else:
+            cap = int(tour_obj.max_capacity or 0)
+            tour_type = 'individual' if cap <= 4 else ('family' if cap <= 12 else 'corporate')
+        tour_type_labels = {
+            'individual': 'Cá nhân',
+            'family': 'Gia đình',
+            'corporate': 'Doanh nghiệp',
+        }
         return {
             'id': tour_obj.id,
             'title': tour_obj.title,
             'slug': tour_obj.slug,
             'description': tour_obj.description or '',
-            'cover_image_url': tour_obj.cover_image_url or 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=800&q=80',
+            'cover_image_url': tour_obj.cover_image_url or '/images/trails/dinh-ban-co.jpg',
             'images': tour_obj.images or [],
             'price': int(tour_obj.price),
             'price_formatted': f"{int(tour_obj.price):,} đ".replace(',', '.'),
             'max_capacity': tour_obj.max_capacity,
+            'tour_type': tour_type,
+            'tour_type_label': tour_type_labels.get(tour_type, 'Cá nhân'),
             'difficulty_level': tour_obj.difficulty_level,
             'difficulty_label': diff_labels.get(tour_obj.difficulty_level, 'Trung bình'),
             'duration_hours': float(tour_obj.duration_hours),
@@ -177,15 +197,22 @@ class TourService:
             'bayesian_score': compute_bayesian_score(t_avg * t_reviews, t_reviews),
             'status': tour_obj.status,
             'vendor_id': tour_obj.vendor_id,
-            'vendor_name': tour_obj.vendor.brand_name if getattr(tour_obj, 'vendor', None) else 'Sơn Trà Trekking',
+            'vendor_name': vendor.brand_name if vendor else 'Sơn Trà Trekking',
+            'vendor_logo_url': getattr(vendor, 'logo_url', None) if vendor else None,
+            'vendor_verified': getattr(vendor, 'status', '') == 'approved' if vendor else False,
+            'vendor_rating': float(getattr(vendor, 'avg_rating', 0) or 0) if vendor else 0.0,
+            'vendor_total_reviews': int(getattr(vendor, 'total_reviews', 0) or 0) if vendor else 0,
+            'vendor_phone': getattr(vendor, 'phone', None) if vendor else None,
+            'vendor_email': getattr(vendor, 'email', None) if vendor else None,
             'esg_fund_percent': 10,
+            'updated_at': tour_obj.updated_at.isoformat() if getattr(tour_obj, 'updated_at', None) else None,
             'route': route_data,
             'checkpoints': checkpoints_data,
             'schedules': schedules
         }
 
     @classmethod
-    def get_published_tours(cls, difficulty=None, search=None):
+    def get_published_tours(cls, difficulty=None, search=None, tour_type=None):
         """
         Lấy danh sách các tour đã xuất bản trực tiếp từ PostgreSQL database
         """
@@ -194,6 +221,8 @@ class TourService:
         qs = cls._tours_with_relations().filter(status='published', deleted_at__isnull=True).order_by('-id')
         if difficulty and difficulty != 'all':
             qs = qs.filter(difficulty_level=difficulty)
+        if tour_type and tour_type in ('individual', 'family', 'corporate'):
+            qs = qs.filter(tour_type=tour_type)
         if search:
             qs = qs.filter(Q(title__icontains=search) | Q(description__icontains=search))
         for t in qs:
@@ -299,6 +328,20 @@ class TourService:
         return None
 
     @classmethod
+    def get_published_tour_by_slug(cls, slug):
+        """
+        Lấy chi tiết tour đã xuất bản theo slug công khai từ PostgreSQL database.
+        """
+        tour_obj = cls._tours_with_relations().filter(
+            slug=str(slug),
+            status='published',
+            deleted_at__isnull=True,
+        ).first()
+        if tour_obj:
+            return cls._format_tour_from_db(tour_obj)
+        return None
+
+    @classmethod
     def get_tour_route_map(cls, tour_id):
         tour = cls.get_tour_detail(tour_id)
         if not tour:
@@ -362,7 +405,7 @@ class TourService:
         import time
         title = data.get('title', 'Trekking Sơn Trà Mới')
         timestamp_suffix = int(time.time())
-        slug = f"{slugify(title) or 'trekking-son-tra'}-{timestamp_suffix}"
+        slug = f"{slugify_vi(title)}-{timestamp_suffix}"
 
         price = int(data.get('price', 450000))
         max_capacity = int(data.get('max_capacity', 15))
@@ -371,6 +414,10 @@ class TourService:
         diff = data.get('difficulty_level', 'moderate')
         if diff not in ['easy', 'moderate', 'challenging', 'expert']:
             diff = 'moderate'
+
+        tour_type = data.get('tour_type', 'individual')
+        if tour_type not in ['individual', 'family', 'corporate']:
+            tour_type = 'individual'
 
         # Checkpoints & Tọa độ bản đồ
         raw_cps = data.get('checkpoints', [])
@@ -425,6 +472,7 @@ class TourService:
                 images=data.get('images', []),
                 price=price,
                 max_capacity=max_capacity,
+                tour_type=tour_type,
                 difficulty_level=diff,
                 duration_hours=duration_hours,
                 avg_rating=0.0,
@@ -574,6 +622,8 @@ class TourService:
                 tour_obj.duration_hours = Decimal(str(round(dur, 2)))
             if 'difficulty_level' in data and data['difficulty_level'] in ('easy', 'moderate', 'challenging', 'expert'):
                 tour_obj.difficulty_level = data['difficulty_level']
+            if 'tour_type' in data and data['tour_type'] in ('individual', 'family', 'corporate'):
+                tour_obj.tour_type = data['tour_type']
             if 'cover_image_url' in data and data['cover_image_url']:
                 tour_obj.cover_image_url = str(data['cover_image_url']).strip()
 
@@ -1452,7 +1502,7 @@ class TourService:
                             order_vendor__order__customer=customer,
                         )
                         .exclude(order_vendor__status='cancelled')
-                        .exclude(order_vendor__order__payment_status='cancelled')
+                        .exclude(order_vendor__order__payment_status__in=['failed', 'refunded'])
                         .aggregate(total=Sum('quantity'))
                         .get('total')
                     )

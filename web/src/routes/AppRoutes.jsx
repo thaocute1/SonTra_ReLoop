@@ -1,10 +1,16 @@
 import React, { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { LandingPage } from '../features/trekking/pages/LandingPage'
+import PublicToursPage from '../features/trekking/pages/PublicToursPage'
+import PublicTourDetailPage from '../features/trekking/pages/PublicTourDetailPage'
+import NotFoundPage from '../features/trekking/pages/NotFoundPage'
+import PartnerLandingPage from '../pages/partner/PartnerLandingPage'
+import { trackPageView } from '../utils/analytics'
+
 const AuthPortalPage = lazy(() => import('../features/auth/pages/AuthPortalPage'))
 const ForgotPasswordPage = lazy(() => import('../features/auth/pages/ForgotPasswordPage'))
 const PayPalReturnPage = lazy(() => import('../pages/payments/PayPalReturnPage'))
 const VNPayReturnPage = lazy(() => import('../pages/payments/VNPayReturnPage'))
-const LandingPage = lazy(() => import('../features/trekking/pages/LandingPage').then(module => ({ default: module.LandingPage })))
 const DashboardPage = lazy(() => import('../features/dashboard/pages/DashboardFigmaPage'))
 const TrekkingPage = lazy(() => import('../features/dashboard/pages/TrekkingFigmaPage'))
 const FlashSalePage = lazy(() => import('../features/dashboard/pages/FlashSaleFigmaPage'))
@@ -31,7 +37,6 @@ const UserManagementPage = lazy(() => import('../pages/admin/UserManagementPage'
 const MissionReviewPage = lazy(() => import('../pages/admin/MissionReviewPage'))
 const StaffDashboardPage = lazy(() => import('../pages/staff/StaffDashboardPage'))
 
-const PartnerLandingPage = lazy(() => import('../pages/partner/PartnerLandingPage'))
 const VendorOnboardingPage = lazy(() => import('../pages/partner/VendorOnboardingPage'))
 const PartnerLoginPage = lazy(() => import('../pages/partner/PartnerLoginPage'))
 const VendorDashboardPage = lazy(() => import('../pages/vendor/VendorDashboardPage'))
@@ -45,14 +50,34 @@ import UserDashboardLayout from '../layouts/UserDashboardLayout'
 import VendorDashboardLayout from '../layouts/VendorDashboardLayout'
 import ProtectedRoute from './ProtectedRoute'
 
+function isIndexablePublicPath(pathname) {
+  if (pathname === '/' || pathname === '/tour' || pathname === '/partner') return true
+  if (pathname.startsWith('/tour/') && pathname.length > '/tour/'.length) return true
+  return false
+}
+
 export default function AppRoutes() {
-  const { pathname, hash } = useLocation()
+  const { pathname, search, hash } = useLocation()
 
   useEffect(() => {
     if (!hash) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     }
   }, [pathname, hash])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    if (!isIndexablePublicPath(pathname)) {
+      let robotsMeta = document.head.querySelector('meta[name="robots"]')
+      if (!robotsMeta) {
+        robotsMeta = document.createElement('meta')
+        robotsMeta.setAttribute('name', 'robots')
+        document.head.appendChild(robotsMeta)
+      }
+      robotsMeta.setAttribute('content', 'noindex, nofollow')
+    }
+    trackPageView(`${pathname}${search}`, document.title)
+  }, [pathname, search])
 
   return (
     <Suspense fallback={<div className="route-loading" role="status">Đang tải trang…</div>}>
@@ -100,8 +125,11 @@ export default function AppRoutes() {
       <Route path="/staff/login" element={<Navigate to="/bql-portal/login" replace />} />
       <Route path="/staff" element={<Navigate to="/bql-portal/login" replace />} />
 
-      {/* Public Landing Page */}
+      {/* Public Landing & Tour Catalog Pages */}
       <Route path="/" element={<LandingPage />} />
+      <Route path="/tour" element={<PublicToursPage />} />
+      <Route path="/tours" element={<Navigate to="/tour" replace />} />
+      <Route path="/tour/:slug" element={<PublicTourDetailPage />} />
 
       {/* Protected Customer / User Dashboard */}
       <Route element={<ProtectedRoute allowedRoles={['customer', 'system_admin', 'staff']} redirectTo="/login" />}>
@@ -162,8 +190,8 @@ export default function AppRoutes() {
         <Route path="/staff/dashboard" element={<StaffDashboardPage />} />
       </Route>
 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Fallback 404 */}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
     </Suspense>
   )

@@ -586,3 +586,25 @@ class VendorCrudReviewsAndStaffStatsDbTests(TestCase):
             'difficulty_level': 'expert',
         })
         self.assertTrue(ser.is_valid(), ser.errors)
+
+
+class PublicTourSlugTests(SimpleTestCase):
+    def test_slugify_vi_normalizes_vietnamese_d(self):
+        from .services.tour_service import slugify_vi
+        self.assertEqual(slugify_vi('Đỉnh Bàn Cờ & Cây Đa'), 'dinh-ban-co-cay-da')
+        self.assertEqual(slugify_vi(''), 'trekking-son-tra')
+
+    def test_public_tour_by_slug_view_returns_200_and_404(self):
+        from .views.tour_views import PublicTourBySlugView
+        factory = APIRequestFactory()
+        sample_tour = {'id': 1, 'slug': 'trekking-dinh-ban-co', 'title': 'Trekking Đỉnh Bàn Cờ'}
+
+        with patch.object(TourService, 'get_published_tour_by_slug', return_value=sample_tour) as mock_get:
+            resp = PublicTourBySlugView.as_view()(factory.get('/'), slug='trekking-dinh-ban-co')
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.data['data']['slug'], 'trekking-dinh-ban-co')
+            mock_get.assert_called_once_with('trekking-dinh-ban-co')
+
+        with patch.object(TourService, 'get_published_tour_by_slug', return_value=None):
+            resp_404 = PublicTourBySlugView.as_view()(factory.get('/'), slug='khong-ton-tai')
+            self.assertEqual(resp_404.status_code, 404)

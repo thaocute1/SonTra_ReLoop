@@ -7,7 +7,6 @@ import {
   Map as MapIcon,
   Menu,
   MessageSquare,
-  Mountain,
   Search,
   Sparkles,
   Ticket,
@@ -187,8 +186,12 @@ function UserDashboardContent() {
               className="sr-brand-link"
               onClick={() => setSidebarOpen(false)}
             >
-              <span className="sr-brand-mark" aria-hidden="true">
-                <Mountain size={18} strokeWidth={1.85} />
+              <span className="sr-brand-mark overflow-hidden bg-transparent" aria-hidden="true">
+                <img
+                  src="/assets/figma/landing-logo.png"
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
               </span>
               <span className="sr-brand-copy">
                 <span className="sr-brand-name">Sơn Trà ReLoop</span>

@@ -11,6 +11,7 @@ from .views.tour_review_views import (
 from .views.tour_views import (
     PublicTourListView,
     PublicTourDetailView,
+    PublicTourBySlugView,
     VendorTourListView,
     VendorTourDetailView,
     VendorTourScheduleCreateView,
@@ -58,6 +59,7 @@ urlpatterns = [
     path('guide/schedules/<int:schedule_id>/attendance/', GuideAttendanceCreateView.as_view(), name='guide-attendance-create'),
     path('guide/schedules/<int:schedule_id>/start/', GuideTripStartView.as_view(), name='guide-trip-start'),
     path('guide/schedules/<int:schedule_id>/finish/', GuideTripFinishView.as_view(), name='guide-trip-finish'),
+    path('slug/<slug:slug>/', PublicTourBySlugView.as_view(), name='tour-detail-by-slug'),
     path('<int:pk>/', PublicTourDetailView.as_view(), name='tour-detail'),
     path('<int:pk>/route-map/', TourRouteMapView.as_view(), name='tour-route-map'),
     path('<int:pk>/reviews/', TourReviewsView.as_view(), name='tour-reviews'),

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Heart,
+  ImagePlus,
   MapPin,
   MessageCircle,
   Plus,
@@ -14,10 +15,8 @@ import { api } from "../../../lib/axios";
 import { realtimeBus } from "../../../lib/realtimeBus";
 import { PageHeader } from "../../../components/ui/SaasPrimitives";
 import { extractErrorMessage } from "../../../utils/apiError";
+import { uploadImageToSupabase, validateImageFile } from "../../../utils/imageUpload";
 import IncidentReportModal from "../components/IncidentReportModal";
-
-const DEFAULT_POST_IMAGE =
-  "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=800&q=80";
 
 const FEED_TABS = [
   { id: "all", label: "Tất cả" },
@@ -29,18 +28,22 @@ export default function CommunityFigmaPage() {
   const [feedType, setFeedType] = useState("all");
   const [leaders, setLeaders] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [canPost, setCanPost] = useState(true);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
 
   // Create Post modal
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [submittingPost, setSubmittingPost] = useState(false);
+  const [postFormError, setPostFormError] = useState("");
+  const [postImageFile, setPostImageFile] = useState(null);
+  const [postImagePreview, setPostImagePreview] = useState("");
   const [newPost, setNewPost] = useState({
     title: "",
     content: "",
     collected_kg: "",
     location_tag: "Đỉnh Bàn Cờ",
-    thumbnail_url: DEFAULT_POST_IMAGE,
+    thumbnail_url: "",
   });
 
   // Incident modal
@@ -68,6 +71,9 @@ export default function CommunityFigmaPage() {
     }
     if (postResult.status === "fulfilled" && Array.isArray(postResult.value.data?.data)) {
       setPosts(postResult.value.data.data);
+      if (typeof postResult.value.data?.can_post === "boolean") {
+        setCanPost(postResult.value.data.can_post);
+      }
     }
     setLoading(false);
   }, [feedType]);
@@ -137,26 +143,76 @@ export default function CommunityFigmaPage() {
     }
   };
 
+  const handleSelectPostImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const err = validateImageFile(file);
+    if (err) {
+      setPostFormError(err);
+      return;
+    }
+    setPostFormError("");
+    setPostImageFile(file);
+    setPostImagePreview(URL.createObjectURL(file));
+  };
+
   const handleCreatePost = async (e) => {
     e.preventDefault();
-    if (!newPost.content.trim() || submittingPost) return;
+    if (submittingPost) return;
+    setPostFormError("");
+
+    if (!newPost.content.trim() && !postImageFile && !newPost.thumbnail_url.trim()) {
+      setPostFormError("Vui lòng nhập nội dung chia sẻ hoặc chọn ảnh.");
+      return;
+    }
+
+    const kgVal = newPost.collected_kg === "" ? 0 : Number(newPost.collected_kg);
+    if (Number.isNaN(kgVal) || kgVal < 0 || kgVal > 500) {
+      setPostFormError("Số kg rác thu gom phải từ 0 đến 500 kg.");
+      return;
+    }
+
     setSubmittingPost(true);
     try {
-      const res = await api.post("/cms-chatbot/community/posts/create/", {
-        post_type: "user_story",
-        title: newPost.title.trim() || `Nhật ký xanh tại ${newPost.location_tag}`,
-        content: newPost.content.trim(),
-        collected_kg: Number(newPost.collected_kg || 0),
-        location_tag: newPost.location_tag,
-        thumbnail_url: newPost.thumbnail_url.trim() || DEFAULT_POST_IMAGE,
-      });
+      const titleVal = newPost.title.trim() || `Nhật ký xanh tại ${newPost.location_tag}`;
+      let uploadedUrl = newPost.thumbnail_url.trim();
+      if (postImageFile) {
+        const supaUrl = await uploadImageToSupabase(postImageFile, "community-posts");
+        if (supaUrl) uploadedUrl = supaUrl;
+      }
+
+      let res;
+      if (postImageFile && !uploadedUrl) {
+        const formData = new FormData();
+        formData.append("post_type", "user_story");
+        formData.append("title", titleVal);
+        formData.append("content", newPost.content.trim());
+        formData.append("collected_kg", String(kgVal));
+        formData.append("location_tag", newPost.location_tag);
+        formData.append("image", postImageFile);
+        res = await api.post("/cms-chatbot/community/posts/create/", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else {
+        res = await api.post("/cms-chatbot/community/posts/create/", {
+          post_type: "user_story",
+          title: titleVal,
+          content: newPost.content.trim(),
+          collected_kg: kgVal,
+          location_tag: newPost.location_tag,
+          thumbnail_url: uploadedUrl,
+        });
+      }
+
       setPostModalOpen(false);
+      setPostImageFile(null);
+      setPostImagePreview("");
       setNewPost({
         title: "",
         content: "",
         collected_kg: "",
         location_tag: "Đỉnh Bàn Cờ",
-        thumbnail_url: DEFAULT_POST_IMAGE,
+        thumbnail_url: "",
       });
       realtimeBus.emit("POST_CREATED", res.data?.data || {});
       showToast(
@@ -164,7 +220,7 @@ export default function CommunityFigmaPage() {
       );
       loadCommunity(feedType);
     } catch (err) {
-      showToast(extractErrorMessage(err, "Không thể đăng bài viết lúc này."));
+      setPostFormError(extractErrorMessage(err, "Không thể đăng bài viết lúc này."));
     } finally {
       setSubmittingPost(false);
     }
@@ -187,8 +243,14 @@ export default function CommunityFigmaPage() {
             </button>
             <button
               type="button"
+              disabled={!canPost}
+              title={
+                canPost
+                  ? "Đăng bài chia sẻ cộng đồng"
+                  : "Bạn cần hoàn thành ít nhất 1 chuyến trekking để đăng bài"
+              }
               onClick={() => setPostModalOpen(true)}
-              className="sr-btn sr-btn-primary"
+              className="sr-btn sr-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus size={15} aria-hidden="true" />
               <span>Đăng bài chia sẻ</span>
@@ -196,6 +258,14 @@ export default function CommunityFigmaPage() {
           </div>
         }
       />
+
+      {!canPost && (
+        <div className="sr-callout sr-callout-warn text-xs">
+          <span>
+            Bạn cần hoàn thành ít nhất <strong>1 chuyến trekking</strong> trên Sơn Trà ReLoop để mở khóa tính năng đăng bài chia sẻ cộng đồng.
+          </span>
+        </div>
+      )}
 
       {toast && (
         <div role="status" className="sr-callout sr-callout-moss justify-between">
@@ -349,8 +419,8 @@ export default function CommunityFigmaPage() {
                         />
                         <button
                           type="submit"
-                          disabled={submittingCommentId === post.id}
-                          className="sr-btn sr-btn-primary sr-btn-sm"
+                          disabled={submittingCommentId === post.id || !(commentDrafts[post.id] || "").trim()}
+                          className="sr-btn sr-btn-primary sr-btn-sm disabled:opacity-50"
                         >
                           <Send size={13} aria-hidden="true" />
                           <span>Gửi</span>
@@ -470,6 +540,7 @@ export default function CommunityFigmaPage() {
                     type="number"
                     step="0.1"
                     min="0"
+                    max="500"
                     className="sr-input"
                     value={newPost.collected_kg}
                     onChange={(e) => setNewPost({ ...newPost, collected_kg: e.target.value })}
@@ -478,16 +549,51 @@ export default function CommunityFigmaPage() {
                 </div>
               </div>
               <div className="sr-field">
-                <label className="sr-field-label" htmlFor="post-img">
-                  Link ảnh minh họa
+                <label className="sr-field-label" htmlFor="post-img-file">
+                  Ảnh minh họa (tối đa 8 MB)
                 </label>
-                <input
-                  id="post-img"
-                  className="sr-input"
-                  value={newPost.thumbnail_url}
-                  onChange={(e) => setNewPost({ ...newPost, thumbnail_url: e.target.value })}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="post-img-file"
+                    className="sr-btn sr-btn-secondary sr-btn-sm cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <ImagePlus size={14} aria-hidden="true" />
+                    <span>{postImageFile ? "Đổi ảnh khác" : "Tải ảnh lên"}</span>
+                  </label>
+                  <input
+                    id="post-img-file"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleSelectPostImage}
+                  />
+                  <input
+                    id="post-img"
+                    className="sr-input flex-1 min-w-[180px]"
+                    placeholder="Hoặc dán link ảnh (tùy chọn)"
+                    value={newPost.thumbnail_url}
+                    onChange={(e) => {
+                      setNewPost({ ...newPost, thumbnail_url: e.target.value });
+                      if (e.target.value.trim()) {
+                        setPostImageFile(null);
+                        setPostImagePreview("");
+                      }
+                    }}
+                  />
+                </div>
+                {(postImagePreview || newPost.thumbnail_url) && (
+                  <img
+                    src={postImagePreview || newPost.thumbnail_url}
+                    alt="Xem trước ảnh bài viết"
+                    className="mt-2 w-full max-h-40 object-cover rounded-xl border border-[var(--sr-border)]"
+                  />
+                )}
               </div>
+              {postFormError && (
+                <p role="alert" className="text-xs font-medium text-rose-700 m-0">
+                  {postFormError}
+                </p>
+              )}
               <div className="sr-field">
                 <label className="sr-field-label" htmlFor="post-content">
                   Nội dung chia sẻ *

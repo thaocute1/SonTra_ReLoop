@@ -1,7 +1,12 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Clock, MapPin, Mountain } from 'lucide-react'
 import { useScrollReveal } from '../../../hooks/useScrollReveal'
+import { usePageSeo } from '../../../hooks/usePageSeo'
+import { buildLandingSeo } from '../../../utils/seo'
+import OptimizedImage from '../../../components/common/OptimizedImage'
+import { SiteFooter } from '../../../components/SiteFooter'
+import { PUBLIC_TOURS_CATALOG } from '../../../data/publicToursCatalog'
 
 function LogoIcon({ className = 'w-7 h-7' }) {
   return (
@@ -54,6 +59,7 @@ const PARTNER_HIGHLIGHTS = [
 
 export function LandingPage() {
   useScrollReveal()
+  usePageSeo(buildLandingSeo())
   const navigate = useNavigate()
   const [isLeaving, setIsLeaving] = useState(false)
 
@@ -133,10 +139,24 @@ export function LandingPage() {
               </span>
             </Link>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 sm:gap-5">
+              <Link
+                to="/tour"
+                onClick={handleNavigate('/tour')}
+                className="hidden sm:inline-flex text-sm md:text-base font-medium text-black/80 hover:text-black transition-colors"
+              >
+                Tuyến trekking
+              </Link>
               <Link
                 to="/login"
                 onClick={handleToLogin}
+                className="hidden sm:inline-flex text-sm md:text-base font-medium text-black/80 hover:text-black transition-colors"
+              >
+                Đăng nhập
+              </Link>
+              <Link
+                to="/tour"
+                onClick={handleNavigate('/tour')}
                 className="bg-black !text-white text-sm md:text-base font-medium px-6 md:px-7 py-2.5 rounded-full hover:bg-gray-800 transition-colors duration-200"
               >
                 Khám phá tour
@@ -147,9 +167,11 @@ export function LandingPage() {
 
         {/* Hero Section (Full Screen) */}
         <section className="relative w-full h-full flex-1 overflow-hidden">
-          <img
+          <OptimizedImage
             src="/images/landing/card-use-modes.png"
             alt="Đường đồng mức sinh thái Sơn Trà REloop"
+            priority={true}
+            sizes="100vw"
             className="object-cover object-center absolute inset-0 w-full h-full hero-bg-zoom"
           />
           <div
@@ -177,8 +199,8 @@ export function LandingPage() {
             </p>
 
             <Link
-              to="/login"
-              onClick={handleToLogin}
+              to="/tour"
+              onClick={handleNavigate('/tour')}
               className="group inline-flex items-center gap-3 bg-black !text-white text-base md:text-lg font-medium pl-8 pr-2 py-2 rounded-full hover:bg-gray-800 active:scale-[0.98] transition-all duration-200"
             >
               <span>Đặt chuyến đi</span>
@@ -244,9 +266,10 @@ export function LandingPage() {
               data-motion-reveal
               className="group lg:col-span-2 rounded-2xl p-7 min-h-80 flex flex-col justify-between relative overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300"
             >
-              <img
+              <OptimizedImage
                 src="/images/landing/card-green-points.png"
                 alt="Tích lũy Green Points tự nhiên"
+                sizes="(max-width: 1024px) 100vw, 50vw"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               />
               <h3
@@ -352,9 +375,10 @@ export function LandingPage() {
             style={{ transitionDelay: '120ms' }}
             className="group relative rounded-3xl overflow-hidden min-h-[600px] md:min-h-[720px] hover:shadow-xl transition-shadow duration-300"
           >
-            <img
+            <OptimizedImage
               src="/images/landing/card-use-modes.png"
               alt="Trải nghiệm và Bảo tồn Sơn Trà REloop"
+              sizes="(max-width: 768px) 100vw, 50vw"
               className="object-cover absolute inset-0 w-full h-full transition-transform duration-700 ease-out group-hover:scale-[1.03]"
             />
             <div className="relative z-10 p-10 md:p-12">
@@ -368,8 +392,8 @@ export function LandingPage() {
                 Nâng tầm hành trình khám phá Sơn Trà với các tuyến trekking đã được kiểm duyệt, trợ lý AI gợi ý lộ trình và cơ chế tích điểm thưởng xanh ngay trên nền tảng.
               </p>
               <Link
-                to="/login"
-                onClick={handleToLogin}
+                to="/tour"
+                onClick={handleNavigate('/tour')}
                 className="group/link inline-flex items-center gap-3 text-base font-medium text-black"
               >
                 <span className="w-9 h-9 rounded-full bg-white/80 backdrop-blur flex items-center justify-center group-hover/link:bg-white transition-all duration-200 group-hover/link:translate-x-0.5">
@@ -382,15 +406,95 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/* ================= 4B. FEATURED PUBLIC TREKKING ROUTES ================= */}
+      <section id="featured-routes" className="bg-[#F5F5F5] px-6 pb-24">
+        <div className="max-w-[88rem] mx-auto">
+          <div data-motion-reveal className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div>
+              <p className="text-black/60 text-sm mb-2">Khám phá không cần đăng nhập</p>
+              <h2
+                className="text-black text-3xl sm:text-4xl md:text-5xl font-semibold leading-tight"
+                style={{ letterSpacing: '-0.03em' }}
+              >
+                Tuyến trekking nổi bật tại Sơn Trà
+              </h2>
+            </div>
+            <Link
+              to="/tour"
+              onClick={handleNavigate('/tour')}
+              className="inline-flex items-center gap-2 text-sm md:text-base font-semibold text-[#19392D] hover:underline shrink-0"
+            >
+              <span>Xem tất cả tuyến trekking</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {PUBLIC_TOURS_CATALOG.map((tour) => (
+              <article
+                key={tour.slug}
+                data-motion-reveal
+                className="group bg-white rounded-3xl border border-black/8 overflow-hidden flex flex-col hover:-translate-y-1 hover:shadow-xl transition-all duration-300"
+              >
+                <Link to={`/tour/${tour.slug}`} className="block relative aspect-[16/9] overflow-hidden bg-[#E7ECE8]">
+                  <OptimizedImage
+                    src={tour.cover_image_url}
+                    alt={tour.title}
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                  <span className="absolute top-3 left-3 bg-white/92 backdrop-blur text-[#19392D] text-xs font-semibold px-3 py-1 rounded-full">
+                    {tour.difficulty_label}
+                  </span>
+                </Link>
+                <div className="p-6 flex-1 flex flex-col">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-black/60 mb-2.5">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#2F5D4A]" />
+                      {tour.duration_hours} giờ
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Mountain className="w-3.5 h-3.5 text-[#2F5D4A]" />
+                      {tour.route.total_distance_km} km
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#2F5D4A]" />
+                      {tour.route.start_point}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-semibold text-black leading-snug mb-2">
+                    <Link to={`/tour/${tour.slug}`} className="hover:text-[#19392D] transition-colors">
+                      {tour.title}
+                    </Link>
+                  </h3>
+                  <p className="text-sm text-black/65 leading-relaxed mb-5 line-clamp-2">{tour.summary}</p>
+                  <div className="mt-auto pt-4 border-t border-black/8 flex items-center justify-between">
+                    <span className="text-base font-bold text-[#19392D]">{tour.price_formatted}</span>
+                    <Link
+                      to={`/tour/${tour.slug}`}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-black hover:text-[#19392D]"
+                    >
+                      <span>Chi tiết tuyến</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ================= 5. PARTNER CTA SLIDE ("Bạn muốn trở thành đối tác?") ================= */}
       <section
         id="partner"
         className="relative w-full min-h-screen bg-[#19392D] text-white overflow-hidden flex items-center px-6 sm:px-12 py-20"
       >
-        <img
+        <OptimizedImage
           src="/images/landing/hero-sontra.png"
           alt=""
           aria-hidden="true"
+          sizes="100vw"
           className="absolute inset-0 w-full h-full object-cover object-center opacity-15 pointer-events-none select-none"
         />
         <div
@@ -465,6 +569,8 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+
+      <SiteFooter />
     </div>
   )
 }

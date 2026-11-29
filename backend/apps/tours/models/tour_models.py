@@ -12,6 +12,7 @@ class Tours(models.Model):
     images = models.JSONField(default=list)
     price = models.DecimalField(max_digits=12, decimal_places=2)
     max_capacity = models.IntegerField(default=20)
+    tour_type = models.CharField(max_length=30, default='individual')
     difficulty_level = models.CharField(max_length=50, default='moderate')
     duration_hours = models.DecimalField(max_digits=4, decimal_places=2)
     cancellation_policy = models.JSONField(blank=True, null=True)

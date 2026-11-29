@@ -1,0 +1,38 @@
+{
+  "/images/landing/hero-sontra.png": {
+    "width": 1408,
+    "height": 768,
+    "webp": "/images/landing/hero-sontra.webp",
+    "avif": "/images/landing/hero-sontra.avif"
+  },
+  "/images/landing/card-green-points.png": {
+    "width": 1392,
+    "height": 768,
+    "webp": "/images/landing/card-green-points.webp",
+    "avif": "/images/landing/card-green-points.avif"
+  },
+  "/images/landing/card-use-modes.png": {
+    "width": 1408,
+    "height": 768,
+    "webp": "/images/landing/card-use-modes.webp",
+    "avif": "/images/landing/card-use-modes.avif"
+  },
+  "/images/trails/dinh-ban-co.jpg": {
+    "width": 1408,
+    "height": 768,
+    "webp": "/images/trails/dinh-ban-co.webp",
+    "avif": "/images/trails/dinh-ban-co.avif"
+  },
+  "/images/trails/bai-bac.jpg": {
+    "width": 1408,
+    "height": 768,
+    "webp": "/images/trails/bai-bac.webp",
+    "avif": "/images/trails/bai-bac.avif"
+  },
+  "/images/trails/mui-nghe.jpg": {
+    "width": 1408,
+    "height": 768,
+    "webp": "/images/trails/mui-nghe.webp",
+    "avif": "/images/trails/mui-nghe.avif"
+  }
+}

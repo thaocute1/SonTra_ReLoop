@@ -58,6 +58,7 @@ class TourScheduleSerializer(serializers.ModelSerializer):
 class TourListSerializer(serializers.ModelSerializer):
     price_formatted = serializers.SerializerMethodField()
     vendor_name = serializers.SerializerMethodField()
+    tour_type_label = serializers.SerializerMethodField()
     next_departure = serializers.SerializerMethodField()
     available_slots = serializers.SerializerMethodField()
 
@@ -65,11 +66,19 @@ class TourListSerializer(serializers.ModelSerializer):
         model = Tours
         fields = [
             'id', 'title', 'slug', 'price', 'price_formatted',
-            'cover_image_url', 'images', 'difficulty_level',
-            'duration_hours', 'avg_rating', 'total_reviews',
+            'cover_image_url', 'images', 'tour_type', 'tour_type_label',
+            'difficulty_level', 'duration_hours', 'avg_rating', 'total_reviews',
             'status', 'vendor_id', 'vendor_name',
             'next_departure', 'available_slots'
         ]
+
+    def get_tour_type_label(self, obj):
+        labels = {
+            'individual': 'Cá nhân',
+            'family': 'Gia đình',
+            'corporate': 'Doanh nghiệp',
+        }
+        return labels.get(getattr(obj, 'tour_type', 'individual'), 'Cá nhân')
 
     def get_price_formatted(self, obj):
         return f"{int(obj.price):,} đ".replace(',', '.')
@@ -90,6 +99,7 @@ class TourDetailSerializer(serializers.ModelSerializer):
     price_formatted = serializers.SerializerMethodField()
     vendor_name = serializers.SerializerMethodField()
     vendor_logo = serializers.SerializerMethodField()
+    tour_type_label = serializers.SerializerMethodField()
     route = serializers.SerializerMethodField()
     checkpoints = serializers.SerializerMethodField()
     schedules = TourScheduleSerializer(many=True, read_only=True)
@@ -99,11 +109,19 @@ class TourDetailSerializer(serializers.ModelSerializer):
         model = Tours
         fields = [
             'id', 'title', 'slug', 'description', 'price', 'price_formatted',
-            'cover_image_url', 'images', 'max_capacity', 'difficulty_level',
-            'duration_hours', 'cancellation_policy', 'avg_rating',
+            'cover_image_url', 'images', 'max_capacity', 'tour_type', 'tour_type_label',
+            'difficulty_level', 'duration_hours', 'cancellation_policy', 'avg_rating',
             'total_reviews', 'status', 'vendor_id', 'vendor_name', 'vendor_logo',
             'route', 'checkpoints', 'schedules', 'esg_fund_percent'
         ]
+
+    def get_tour_type_label(self, obj):
+        labels = {
+            'individual': 'Cá nhân',
+            'family': 'Gia đình',
+            'corporate': 'Doanh nghiệp',
+        }
+        return labels.get(getattr(obj, 'tour_type', 'individual'), 'Cá nhân')
 
     def get_price_formatted(self, obj):
         return f"{int(obj.price):,} đ".replace(',', '.')
@@ -148,6 +166,7 @@ class TourCreateSerializer(serializers.Serializer):
     images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
     price = serializers.DecimalField(max_digits=12, decimal_places=2)
     max_capacity = serializers.IntegerField(default=15)
+    tour_type = serializers.ChoiceField(choices=['individual', 'family', 'corporate'], default='individual', required=False)
     difficulty_level = serializers.ChoiceField(choices=['easy', 'moderate', 'challenging', 'expert'], default='moderate')
     duration_hours = serializers.DecimalField(max_digits=4, decimal_places=2, default=4.0)
 

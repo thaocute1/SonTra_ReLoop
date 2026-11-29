@@ -14,7 +14,7 @@ class CampaignItemDetailSerializer(serializers.ModelSerializer):
     tour_slug = serializers.CharField(source='tour.slug', read_only=True)
     tour_cover_image = serializers.CharField(source='tour.cover_image_url', read_only=True)
     tour_difficulty = serializers.CharField(source='tour.difficulty_level', read_only=True)
-    tour_duration = serializers.IntegerField(source='tour.duration_hours', read_only=True)
+    tour_duration = serializers.FloatField(source='tour.duration_hours', read_only=True)
     original_price = serializers.DecimalField(source='tour.price', max_digits=12, decimal_places=2, read_only=True)
     base_promo_price = serializers.DecimalField(source='promo_price', max_digits=12, decimal_places=2, read_only=True)
     promo_price = serializers.SerializerMethodField()

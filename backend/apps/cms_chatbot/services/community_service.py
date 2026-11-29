@@ -107,6 +107,26 @@ class CommunityService:
         return results
 
     @classmethod
+    def can_user_post(cls, user):
+        """
+        Kiểm tra điều kiện đăng bài chia sẻ cộng đồng:
+        - Admin / BQL / Vendor / Hướng dẫn viên được phép đăng bài.
+        - Du khách (customer) phải hoàn thành ít nhất 1 chuyến đi (đơn đã thanh toán & status='completed').
+        """
+        if not user or not getattr(user, 'is_authenticated', False):
+            return False, 0
+        role = getattr(user, 'role', '')
+        if role in ('system_admin', 'staff', 'vendor', 'vendor_admin', 'guide'):
+            return True, 0
+        from apps.orders.models import OrderVendors
+        completed_count = OrderVendors.objects.filter(
+            order__customer_id=user.id,
+            status='completed',
+            order__payment_status='paid',
+        ).count()
+        return completed_count >= 1, completed_count
+
+    @classmethod
     def create_post(cls, author_user, data):
         """
         Lưu bài viết mới vào bảng `posts` trong Database
@@ -115,6 +135,9 @@ class CommunityService:
         if not author_user or not getattr(author_user, 'is_authenticated', False):
             raise PermissionDenied('Vui lòng đăng nhập để đăng bài viết.')
         user = author_user
+        allowed, _ = cls.can_user_post(user)
+        if not allowed:
+            raise PermissionDenied('Bạn cần hoàn thành ít nhất 1 chuyến trekking trước khi đăng bài chia sẻ cộng đồng.')
 
         title = data.get('title') or 'Chia sẻ từ cộng đồng'
         base_slug = slugify(title) or 'bai-viet-moi'
@@ -349,6 +372,10 @@ class CommunityService:
         vendor = Vendors.objects.first()
         tour = Tours.objects.first()
 
+        lat = data.get('latitude')
+        lng = data.get('longitude')
+        gps_note = f" (GPS: {lat}, {lng})" if lat not in (None, '') and lng not in (None, '') else ""
+
         fb = Feedbacks.objects.create(
             customer=customer,
             vendor=vendor,
@@ -356,7 +383,7 @@ class CommunityService:
             feedback_type='environmental_issue',
             target_type='admin_bql',
             title=data.get('incident_type', 'Báo cáo sự cố môi trường'),
-            content=f"Vị trí: {data.get('location_name', 'Sơn Trà')}. Chi tiết: {data.get('description', '')}",
+            content=f"Vị trí: {data.get('location_name', 'Sơn Trà')}{gps_note}. Chi tiết: {data.get('description', '')}",
             images=[data.get('photo_url')] if data.get('photo_url') else [],
             status='pending'
         )

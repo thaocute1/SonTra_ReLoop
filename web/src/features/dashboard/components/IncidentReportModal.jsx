@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { 
   AlertTriangle, 
   X, 
@@ -10,17 +10,51 @@ import {
 } from "lucide-react";
 import { api } from "../../../lib/axios";
 import { extractErrorMessage } from "../../../utils/apiError";
+import { uploadImageToSupabase, validateImageFile } from "../../../utils/imageUpload";
 
 export default function IncidentReportModal({ isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
     incident_type: "Bãi rác tự phát lớn",
     location_name: "Đỉnh Bàn Cờ (độ cao 700 m)",
     description: "",
-    photo_url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80"
+    photo_url: "",
+    latitude: null,
+    longitude: null,
   });
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [gpsStatus, setGpsStatus] = useState("idle"); // idle | loading | success | error
   const [submitting, setSubmitting] = useState(false);
   const [reportResult, setReportResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
+
+  const fetchBrowserGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatus("error");
+      return;
+    }
+    setGpsStatus("loading");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setFormData((prev) => ({
+          ...prev,
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+        }));
+        setGpsStatus("success");
+      },
+      () => {
+        setGpsStatus("error");
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchBrowserGps();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -42,6 +76,19 @@ export default function IncidentReportModal({ isOpen, onClose, onSuccess }) {
     "Khu vực đồi Vọng Cảnh"
   ];
 
+  const handleSelectPhoto = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const err = validateImageFile(file);
+    if (err) {
+      setErrorMsg(err);
+      return;
+    }
+    setErrorMsg("");
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -52,7 +99,30 @@ export default function IncidentReportModal({ isOpen, onClose, onSuccess }) {
 
     setSubmitting(true);
     try {
-      const res = await api.post("/cms-chatbot/community/incidents/", formData);
+      let uploadedUrl = formData.photo_url;
+      if (photoFile) {
+        const supaUrl = await uploadImageToSupabase(photoFile, "incidents");
+        if (supaUrl) uploadedUrl = supaUrl;
+      }
+
+      let res;
+      if (photoFile && !uploadedUrl) {
+        const payload = new FormData();
+        payload.append("incident_type", formData.incident_type);
+        payload.append("location_name", formData.location_name);
+        payload.append("description", formData.description.trim());
+        if (formData.latitude !== null) payload.append("latitude", String(formData.latitude));
+        if (formData.longitude !== null) payload.append("longitude", String(formData.longitude));
+        payload.append("image", photoFile);
+        res = await api.post("/cms-chatbot/community/incidents/", payload, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else {
+        res = await api.post("/cms-chatbot/community/incidents/", {
+          ...formData,
+          photo_url: uploadedUrl,
+        });
+      }
       const incData = res.data?.data;
       if (!incData) {
         throw new Error("Không nhận được phản hồi hợp lệ từ máy chủ.");
@@ -205,18 +275,58 @@ export default function IncidentReportModal({ isOpen, onClose, onSuccess }) {
             <div>
               <label className="block text-xs font-bold text-[#191C1A] mb-1.5 flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5 text-[#2F5D4A]" />
-                Ảnh chụp hiện trường / định vị GPS:
+                Ảnh chụp hiện trường (tối đa 8 MB) &amp; định vị GPS:
               </label>
               <div className="flex items-center gap-3">
-                <div className="w-20 h-16 rounded-xl overflow-hidden bg-[#F2F5F1] border border-[#C5CCC7] shrink-0">
-                  <img
-                    src={formData.photo_url}
-                    alt="Ảnh xem trước"
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-24 h-20 rounded-xl overflow-hidden bg-[#F2F5F1] border border-[#C5CCC7] shrink-0 flex items-center justify-center">
+                  {photoPreview || formData.photo_url ? (
+                    <img
+                      src={photoPreview || formData.photo_url}
+                      alt="Ảnh xem trước"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Camera className="w-6 h-6 text-[#737A75]" aria-hidden="true" />
+                  )}
                 </div>
-                <div className="flex-1 text-[11px] text-[#4A514C]">
-                  <span>Đã tự động lấy tọa độ định vị GPS từ thiết bị di động của bạn.</span>
+                <div className="flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="incident-photo-input"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2F5F1] hover:bg-[#E7ECE8] border border-[#C5CCC7] text-xs font-semibold text-[#191C1A] cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{photoFile ? "Đổi ảnh khác" : "Chụp / chọn ảnh"}</span>
+                    </label>
+                    <input
+                      id="incident-photo-input"
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={handleSelectPhoto}
+                    />
+                  </div>
+                  <div className="text-xs text-[#4A514C]">
+                    {gpsStatus === "loading" && <span>Đang lấy tọa độ GPS từ trình duyệt...</span>}
+                    {gpsStatus === "success" && (
+                      <span className="text-emerald-700 font-medium">
+                        GPS: {formData.latitude}, {formData.longitude}
+                      </span>
+                    )}
+                    {gpsStatus === "error" && (
+                      <span>
+                        Chưa lấy được GPS trình duyệt.{" "}
+                        <button
+                          type="button"
+                          onClick={fetchBrowserGps}
+                          className="underline font-medium text-[#2F5D4A] bg-transparent border-0 p-0 cursor-pointer"
+                        >
+                          Thử lại
+                        </button>
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

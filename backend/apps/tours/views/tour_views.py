@@ -18,6 +18,18 @@ from ..serializers.guide_trip_serializers import (
 from ..services.guide_trip_service import GuideTripService
 from apps.vendors.models.vendor_models import Guides, Vendors
 from common.permissions import IsGuide, IsVendor
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def database_unavailable_response(request, operation):
+    logger.exception("Database error during %s (path=%s)", operation, request.path)
+    return Response({
+        "status": "error",
+        "code": "DATABASE_UNAVAILABLE",
+        "message": "Dịch vụ dữ liệu hiện không khả dụng. Vui lòng thử lại sau.",
+    }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
 class PublicTourListView(APIView):
@@ -33,11 +45,7 @@ class PublicTourListView(APIView):
         try:
             tours = TourService.get_published_tours(difficulty=difficulty, search=search)
         except DatabaseError:
-            return Response({
-                "status": "error",
-                "code": "DATABASE_UNAVAILABLE",
-                "message": "Kết nối cơ sở dữ liệu đang tạm quá tải. Vui lòng thử lại sau ít giây.",
-            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            return database_unavailable_response(request, 'public tour list')
         return Response({
             "status": "success",
             "data": tours
@@ -55,11 +63,31 @@ class PublicTourDetailView(APIView):
         try:
             tour = TourService.get_tour_detail(pk)
         except DatabaseError:
+            return database_unavailable_response(request, 'public tour detail')
+        if not tour:
             return Response({
                 "status": "error",
-                "code": "DATABASE_UNAVAILABLE",
-                "message": "Kết nối cơ sở dữ liệu đang tạm quá tải. Vui lòng thử lại sau ít giây.",
-            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                "message": "Không tìm thấy trải nghiệm trekking yêu cầu."
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        return Response({
+            "status": "success",
+            "data": tour
+        }, status=status.HTTP_200_OK)
+
+
+class PublicTourBySlugView(APIView):
+    """
+    GET /api/v1/tours/slug/<slug:slug>/
+    Chi tiết tour đã xuất bản theo slug công khai (AllowAny)
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, slug):
+        try:
+            tour = TourService.get_published_tour_by_slug(slug)
+        except DatabaseError:
+            return database_unavailable_response(request, 'public tour detail by slug')
         if not tour:
             return Response({
                 "status": "error",
@@ -464,11 +492,7 @@ class CustomerTourBookingsListView(APIView):
                 status=status_filter
             )
         except DatabaseError:
-            return Response({
-                "status": "error",
-                "code": "DATABASE_UNAVAILABLE",
-                "message": "Kết nối cơ sở dữ liệu đang tạm quá tải. Vui lòng thử lại sau ít giây.",
-            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            return database_unavailable_response(request, 'customer tour bookings')
         return Response({
             "status": "success",
             "total": len(bookings),

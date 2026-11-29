@@ -454,8 +454,8 @@
 /* Shared Page Layout & Editorial Primitives */
 .sr-page {
   width: 100%;
-  max-width: 84rem;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: var(--space-5) var(--space-4);
   display: flex;
   flex-direction: column;
@@ -463,6 +463,8 @@
 }
 
 .sr-page-header {
+  position: relative;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -592,6 +594,10 @@
 .sr-select-wrap {
   position: relative;
   display: inline-block;
+}
+
+.sr-select-wrap.is-open {
+  z-index: 30;
 }
 
 .sr-select-trigger {

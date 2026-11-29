@@ -2,6 +2,10 @@ import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { useScrollReveal } from '../../hooks/useScrollReveal'
+import { usePageSeo } from '../../hooks/usePageSeo'
+import { buildPartnerSeo } from '../../utils/seo'
+import OptimizedImage from '../../components/common/OptimizedImage'
+import { SiteFooter } from '../../components/SiteFooter'
 
 function LogoIcon({ className = 'w-7 h-7' }) {
   return (
@@ -75,6 +79,7 @@ const PARTNER_COMMITMENTS = [
 
 export function PartnerLandingPage() {
   useScrollReveal()
+  usePageSeo(buildPartnerSeo())
   const navigate = useNavigate()
   const [isLeaving, setIsLeaving] = useState(false)
 
@@ -182,9 +187,11 @@ export function PartnerLandingPage() {
 
         {/* Hero Section (Full Screen) */}
         <section className="relative w-full h-full flex-1 overflow-hidden">
-          <img
+          <OptimizedImage
             src="/images/landing/card-use-modes.png"
             alt="Cổng đối tác du lịch sinh thái Sơn Trà REloop"
+            priority={true}
+            sizes="100vw"
             className="object-cover object-center absolute inset-0 w-full h-full hero-bg-zoom"
           />
           <div
@@ -289,9 +296,10 @@ export function PartnerLandingPage() {
               data-motion-reveal
               className="group lg:col-span-2 rounded-2xl p-7 min-h-80 flex flex-col justify-between relative overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300"
             >
-              <img
+              <OptimizedImage
                 src="/images/landing/card-green-points.png"
                 alt="Chuẩn hóa tuyến trekking và điểm danh GPS"
+                sizes="(max-width: 1024px) 100vw, 50vw"
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               />
               <h3
@@ -425,9 +433,10 @@ export function PartnerLandingPage() {
             style={{ transitionDelay: '120ms' }}
             className="group relative rounded-3xl overflow-hidden min-h-[600px] md:min-h-[720px] hover:shadow-xl transition-shadow duration-300"
           >
-            <img
+            <OptimizedImage
               src="/images/landing/card-use-modes.png"
               alt="Quản trị tập trung trên Vendor Dashboard Sơn Trà REloop"
+              sizes="(max-width: 768px) 100vw, 50vw"
               className="object-cover absolute inset-0 w-full h-full transition-transform duration-700 ease-out group-hover:scale-[1.03]"
             />
             <div className="relative z-10 p-10 md:p-12">
@@ -460,10 +469,11 @@ export function PartnerLandingPage() {
         id="onboarding-cta"
         className="relative w-full min-h-screen bg-[#19392D] text-white overflow-hidden flex items-center px-6 sm:px-12 py-20"
       >
-        <img
+        <OptimizedImage
           src="/images/landing/hero-sontra.png"
           alt=""
           aria-hidden="true"
+          sizes="100vw"
           className="absolute inset-0 w-full h-full object-cover object-center opacity-15 pointer-events-none select-none"
         />
         <div
@@ -555,6 +565,8 @@ export function PartnerLandingPage() {
           </div>
         </div>
       </section>
+
+      <SiteFooter />
     </div>
   )
 }

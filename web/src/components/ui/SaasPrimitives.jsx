@@ -58,7 +58,7 @@ export function SaasSelect({ label, value, options, onChange, className = "" }) 
   };
 
   return (
-    <div ref={wrapRef} className={`sr-select-wrap ${className}`}>
+    <div ref={wrapRef} className={`sr-select-wrap ${open ? "is-open" : ""} ${className}`}>
       <button
         type="button"
         aria-haspopup="listbox"

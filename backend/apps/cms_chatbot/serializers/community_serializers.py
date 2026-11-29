@@ -24,7 +24,7 @@ class PostListSerializer(serializers.Serializer):
     title = serializers.CharField(required=False, allow_blank=True)
     content = serializers.CharField()
     thumbnail_url = serializers.CharField(required=False, allow_blank=True)
-    collected_kg = serializers.FloatField(required=False, default=0.0)
+    collected_kg = serializers.FloatField(required=False, default=0.0, min_value=0.0, max_value=500.0)
     location_tag = serializers.CharField(required=False, default='Bán đảo Sơn Trà')
     points_reward = serializers.CharField(required=False, allow_blank=True)
     
@@ -59,7 +59,7 @@ class PostCreateSerializer(serializers.Serializer):
     content = serializers.CharField(required=False, allow_blank=True, default='', max_length=5000)
     thumbnail_url = serializers.CharField(required=False, allow_blank=True, default='')
     image = serializers.FileField(required=False, write_only=True)
-    collected_kg = serializers.FloatField(required=False, default=0.0)
+    collected_kg = serializers.FloatField(required=False, default=0.0, min_value=0.0, max_value=500.0)
     location_tag = serializers.CharField(required=False, default='Bán đảo Sơn Trà')
     tour_id = serializers.IntegerField(required=False, allow_null=True)
     is_pinned = serializers.BooleanField(required=False, default=False)

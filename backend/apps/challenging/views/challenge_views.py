@@ -55,7 +55,8 @@ class PublicMissionListView(APIView):
             if tour_ids:
                 for tid, ov_id in OrderItems.objects.filter(
                     order_vendor__order__customer=user,
-                    order_vendor__status__in=['paid', 'confirmed', 'completed'],
+                    order_vendor__order__payment_status='paid',
+                    order_vendor__status__in=['confirmed', 'in_progress', 'completed'],
                     tour_id__in=tour_ids,
                 ).order_by('-order_vendor_id').values_list('tour_id', 'order_vendor_id'):
                     eligible_ov_by_tour.setdefault(tid, ov_id)
@@ -145,7 +146,8 @@ class MissionCompleteView(APIView):
                     return Response({'error': 'Mã booking (order_vendor_id) không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
                 order_vendor = OrderVendors.objects.filter(
                     id=int(str(order_vendor_id).strip()), order__customer=user,
-                    status__in=['paid', 'confirmed', 'completed']
+                    order__payment_status='paid',
+                    status__in=['confirmed', 'in_progress', 'completed']
                 ).first()
                 if not order_vendor or not OrderItems.objects.filter(order_vendor=order_vendor, tour_id=challenge.tour_id).exists():
                     transaction.set_rollback(True)

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import axios from 'axios'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
@@ -39,6 +39,7 @@ function clearStoredAuth() {
 }
 
 export default function ProtectedRoute({ allowedRoles = [], redirectTo = '/login' }) {
+  const location = useLocation()
   const [refreshStatus, setRefreshStatus] = useState('idle') // 'idle' | 'refreshing' | 'failed'
   const token = localStorage.getItem('access_token')
   const refreshToken = localStorage.getItem('refresh_token')
@@ -80,10 +81,15 @@ export default function ProtectedRoute({ allowedRoles = [], redirectTo = '/login
     }
   }, [accessExpired, hasValidRefresh, refreshToken, refreshStatus])
 
+  const loginRedirectTarget =
+    redirectTo === '/login'
+      ? `/login?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`
+      : redirectTo
+
   if (accessExpired) {
     if (!hasValidRefresh || refreshStatus === 'failed') {
       clearStoredAuth()
-      return <Navigate to={redirectTo} replace />
+      return <Navigate to={loginRedirectTarget} replace />
     }
     return (
       <div className="route-loading" role="status">
@@ -98,7 +104,7 @@ export default function ProtectedRoute({ allowedRoles = [], redirectTo = '/login
     const fallbackHome = getHomePathForRole(role)
     if (!fallbackHome) {
       clearStoredAuth()
-      return <Navigate to={redirectTo} replace />
+      return <Navigate to={loginRedirectTarget} replace />
     }
     return <Navigate to={fallbackHome} replace />
   }

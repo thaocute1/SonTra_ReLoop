@@ -39,6 +39,12 @@ const CREATE_DIFFICULTY_OPTIONS = [
   { value: "challenging", label: VENDOR_LABELS.DIFF_CHALLENGING },
 ];
 
+const TOUR_TYPE_OPTIONS = [
+  { value: "individual", label: "Cá nhân" },
+  { value: "family", label: "Gia đình" },
+  { value: "corporate", label: "Doanh nghiệp" },
+];
+
 const TIME_SLOT_OPTIONS = [
   { value: "05:00 - 09:30", label: "05:00 - 09:30 (Đón bình minh)" },
   { value: "06:00 - 10:30", label: "06:00 - 10:30 (Buổi sáng)" },
@@ -98,6 +104,7 @@ export const VendorExperiencesPage = () => {
     description: "",
     price: 450000,
     max_capacity: 15,
+    tour_type: "individual",
     difficulty_level: "moderate",
     duration_hours: 4.5,
   });
@@ -127,6 +134,7 @@ export const VendorExperiencesPage = () => {
     description: "",
     price: 450000,
     max_capacity: 15,
+    tour_type: "individual",
     difficulty_level: "moderate",
     duration_hours: 4.5,
     cover_image_url:
@@ -283,6 +291,7 @@ export const VendorExperiencesPage = () => {
         "Trải nghiệm trekking sinh thái bán đảo Sơn Trà cùng hướng dẫn viên địa phương.",
       price: Number(newTourForm.price),
       max_capacity: Number(newTourForm.max_capacity),
+      tour_type: newTourForm.tour_type || "individual",
       difficulty_level: newTourForm.difficulty_level,
       duration_hours: Number(newTourForm.duration_hours),
       cover_image_url: newTourForm.cover_image_url,
@@ -341,6 +350,7 @@ export const VendorExperiencesPage = () => {
       description: tour.description || "",
       price: Number(tour.price || 450000),
       max_capacity: Number(tour.max_capacity || 15),
+      tour_type: tour.tour_type || "individual",
       difficulty_level: tour.difficulty_level || "moderate",
       duration_hours: Number(tour.duration_hours || 4.5),
     });
@@ -357,6 +367,7 @@ export const VendorExperiencesPage = () => {
         description: editTourForm.description,
         price: Number(editTourForm.price),
         max_capacity: Number(editTourForm.max_capacity),
+        tour_type: editTourForm.tour_type || "individual",
         difficulty_level: editTourForm.difficulty_level,
         duration_hours: Number(editTourForm.duration_hours),
       });
@@ -892,7 +903,7 @@ export const VendorExperiencesPage = () => {
               </button>
             </header>
 
-            <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+            <div className={wizardStep === 1 ? "p-5 flex flex-col gap-4" : "flex-1 overflow-y-auto p-5 flex flex-col gap-4"}>
               {wizardStep === 1 && (
                 <>
                   <div className="sr-field">
@@ -906,18 +917,7 @@ export const VendorExperiencesPage = () => {
                       placeholder="Ví dụ: Chinh phục Đỉnh Bàn Cờ - Rừng sương sớm"
                     />
                   </div>
-                  <div className="sr-field">
-                    <label className="sr-field-label" htmlFor="exp-desc">Mô tả trải nghiệm</label>
-                    <textarea
-                      id="exp-desc"
-                      className="sr-textarea"
-                      rows={3}
-                      value={newTourForm.description}
-                      onChange={(e) => setNewTourForm({ ...newTourForm, description: e.target.value })}
-                      placeholder="Mô tả lộ trình, điểm nổi bật sinh thái và lưu ý an toàn..."
-                    />
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="sr-field">
                       <label className="sr-field-label" htmlFor="exp-price">Giá niêm yết (VND)</label>
                       <input
@@ -954,6 +954,28 @@ export const VendorExperiencesPage = () => {
                         }
                       />
                     </div>
+                    <div className="sr-field">
+                      <span className="sr-field-label">Phân loại tour</span>
+                      <SaasSelect
+                        label=""
+                        value={newTourForm.tour_type}
+                        options={TOUR_TYPE_OPTIONS}
+                        onChange={(val) =>
+                          setNewTourForm({ ...newTourForm, tour_type: val })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="sr-field">
+                    <label className="sr-field-label" htmlFor="exp-desc">Mô tả trải nghiệm</label>
+                    <textarea
+                      id="exp-desc"
+                      className="sr-textarea"
+                      rows={3}
+                      value={newTourForm.description}
+                      onChange={(e) => setNewTourForm({ ...newTourForm, description: e.target.value })}
+                      placeholder="Mô tả lộ trình, điểm nổi bật sinh thái và lưu ý an toàn..."
+                    />
                   </div>
                 </>
               )}
@@ -1539,17 +1561,7 @@ export const VendorExperiencesPage = () => {
                   onChange={(e) => setEditTourForm({ ...editTourForm, title: e.target.value })}
                 />
               </div>
-              <div className="sr-field">
-                <label className="sr-field-label" htmlFor="edit-exp-desc">Mô tả trải nghiệm</label>
-                <textarea
-                  id="edit-exp-desc"
-                  className="sr-textarea"
-                  rows={3}
-                  value={editTourForm.description}
-                  onChange={(e) => setEditTourForm({ ...editTourForm, description: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sr-field">
                   <label className="sr-field-label" htmlFor="edit-exp-price">Giá niêm yết (VND)</label>
                   <input
@@ -1585,6 +1597,8 @@ export const VendorExperiencesPage = () => {
                     onChange={(e) => setEditTourForm({ ...editTourForm, duration_hours: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sr-field">
                   <span className="sr-field-label">Cấp độ khó</span>
                   <SaasSelect
@@ -1594,6 +1608,25 @@ export const VendorExperiencesPage = () => {
                     onChange={(val) => setEditTourForm({ ...editTourForm, difficulty_level: val })}
                   />
                 </div>
+                <div className="sr-field">
+                  <span className="sr-field-label">Phân loại tour</span>
+                  <SaasSelect
+                    label=""
+                    value={editTourForm.tour_type}
+                    options={TOUR_TYPE_OPTIONS}
+                    onChange={(val) => setEditTourForm({ ...editTourForm, tour_type: val })}
+                  />
+                </div>
+              </div>
+              <div className="sr-field">
+                <label className="sr-field-label" htmlFor="edit-exp-desc">Mô tả trải nghiệm</label>
+                <textarea
+                  id="edit-exp-desc"
+                  className="sr-textarea"
+                  rows={3}
+                  value={editTourForm.description}
+                  onChange={(e) => setEditTourForm({ ...editTourForm, description: e.target.value })}
+                />
               </div>
             </div>
 

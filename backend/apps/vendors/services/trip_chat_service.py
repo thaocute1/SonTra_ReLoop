@@ -357,6 +357,24 @@ class TripChatService:
                 'is_me': is_me
             })
 
+        tour_type_labels = {
+            'individual': 'Cá nhân',
+            'family': 'Gia đình',
+            'corporate': 'Doanh nghiệp',
+        }
+        diff_labels = {
+            'easy': 'Dễ',
+            'moderate': 'Trung bình',
+            'challenging': 'Thử thách',
+            'expert': 'Chuyên gia',
+        }
+        meeting_point = None
+        if hasattr(tour, 'routes'):
+            from apps.tours.models import Checkpoints
+            first_cp = Checkpoints.objects.filter(route=tour.routes).order_by('order_index').first()
+            if first_cp:
+                meeting_point = first_cp.name
+
         return {
             'trip': {
                 'tour_id': tour.id,
@@ -366,6 +384,12 @@ class TripChatService:
                 'date_formatted': sched_date.strftime('%d/%m/%Y'),
                 'time_slot': time_slot,
                 'difficulty_level': tour.difficulty_level,
+                'difficulty_label': diff_labels.get(tour.difficulty_level, 'Trung bình'),
+                'tour_type': getattr(tour, 'tour_type', 'individual') or 'individual',
+                'tour_type_label': tour_type_labels.get(getattr(tour, 'tour_type', 'individual'), 'Cá nhân'),
+                'vendor_name': tour.vendor.brand_name if tour.vendor else 'Đơn vị tổ chức',
+                'vendor_phone': tour.vendor.phone if tour.vendor else None,
+                'meeting_point': meeting_point,
                 'bql': bql_info,
                 'guide': guide_info,
                 'customers': customers,

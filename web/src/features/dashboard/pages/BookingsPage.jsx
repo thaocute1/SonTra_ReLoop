@@ -31,6 +31,14 @@ const REFUND_STATUS_STYLES = {
   rejected: "bg-red-50 text-red-800 border-red-200",
 };
 
+const REFUND_REASON_OPTIONS = [
+  "Thay đổi lịch trình cá nhân / bận đột xuất",
+  "Thời tiết xấu / không đảm bảo sức khỏe",
+  "Đặt nhầm ngày khởi hành hoặc số lượng khách",
+  "Muốn đổi sang tour hoặc khung giờ khác",
+  "Lý do khác",
+];
+
 const UPCOMING_STATUSES = new Set(["confirmed", "waiting_payment", "waiting_confirmation", "pending"]);
 
 const getStatusLabel = (status) => {
@@ -55,6 +63,7 @@ export default function BookingsPage() {
   const [editReviewOpen, setEditReviewOpen] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [refundOpen, setRefundOpen] = useState(false);
+  const [selectedRefundReasons, setSelectedRefundReasons] = useState([]);
   const [refundReason, setRefundReason] = useState("");
   const [refundBankBin, setRefundBankBin] = useState("970422");
   const [refundAccountNumber, setRefundAccountNumber] = useState("");
@@ -181,16 +190,38 @@ export default function BookingsPage() {
     refreshEcoData?.();
   };
 
+  const handleToggleRefundReason = (option) => {
+    setSelectedRefundReasons((prev) =>
+      prev.includes(option) ? prev.filter((item) => item !== option) : [...prev, option]
+    );
+  };
+
+  const buildRefundReasonText = () => {
+    const picked = selectedRefundReasons.filter((item) => item !== "Lý do khác");
+    const extra = refundReason.trim();
+    if (selectedRefundReasons.includes("Lý do khác") && extra) {
+      picked.push(extra);
+    } else if (picked.length === 0 && extra) {
+      picked.push(extra);
+    }
+    return picked.join("; ");
+  };
+
   const handleRequestRefund = async (e) => {
     e.preventDefault();
     if (!activeItem?.id || submittingRefund) return;
+    const composedReason = buildRefundReasonText();
+    if (!composedReason) {
+      setReviewFeedback("Vui lòng chọn ít nhất một lý do hủy và hoàn tiền.");
+      return;
+    }
     setSubmittingRefund(true);
     setReviewFeedback("");
 
     const bankOption = BANK_OPTIONS.find((b) => b.value === refundBankBin);
     try {
       const payload = {
-        reason: refundReason.trim(),
+        reason: composedReason,
         ...(activeItem.payment_method !== "paypal" && activeItem.payment_method !== "vnpay"
           ? {
               bank_bin: refundBankBin,
@@ -205,13 +236,14 @@ export default function BookingsPage() {
       const nextPatch = {
         refund_status: updated.refund_status || "requested",
         refund_status_label: updated.refund_status_label || "Chờ duyệt hoàn tiền",
-        refund_reason: updated.refund_reason || refundReason.trim(),
+        refund_reason: updated.refund_reason || composedReason,
       };
       setBookings((prev) => prev.map((b) => (b.id === activeItem.id ? { ...b, ...nextPatch } : b)));
       setSelectedBooking((prev) =>
         prev && prev.id === activeItem.id ? { ...prev, ...nextPatch } : prev
       );
       setRefundOpen(false);
+      setSelectedRefundReasons([]);
       setRefundReason("");
       setReviewFeedback(res.data?.message || "Đã gửi yêu cầu hủy & hoàn tiền tới Ban Quản Lý.");
     } catch (err) {
@@ -616,14 +648,38 @@ export default function BookingsPage() {
                   <strong className="text-xs text-[var(--sr-text-primary)]">
                     Gửi yêu cầu hủy & hoàn tiền
                   </strong>
-                  <textarea
-                    rows={3}
-                    required
-                    value={refundReason}
-                    onChange={(e) => setRefundReason(e.target.value)}
-                    placeholder="Nhập lý do hủy chuyến đi..."
-                    className="sr-textarea text-xs"
-                  />
+                  <div className="flex flex-col gap-1.5" role="group" aria-label="Chọn lý do hoàn tiền">
+                    <span className="text-[11px] font-medium text-[var(--sr-text-secondary)]">
+                      Chọn lý do hoàn tiền *
+                    </span>
+                    {REFUND_REASON_OPTIONS.map((option) => {
+                      const checked = selectedRefundReasons.includes(option);
+                      return (
+                        <label
+                          key={option}
+                          className="flex items-start gap-2 rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-page)] px-2.5 py-2 text-xs text-[var(--sr-text-primary)] cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleRefundReason(option)}
+                            className="mt-0.5 accent-[var(--sr-accent)]"
+                          />
+                          <span>{option}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {selectedRefundReasons.includes("Lý do khác") && (
+                    <textarea
+                      rows={2}
+                      required
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                      placeholder="Nhập chi tiết lý do khác..."
+                      className="sr-textarea text-xs"
+                    />
+                  )}
 
                   {activeItem.payment_method === "paypal" || activeItem.payment_method === "vnpay" ? (
                     <p className="m-0 rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-page)] px-3 py-2 text-[11px] text-[var(--sr-text-secondary)]">

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 /** Reveals marked sections once as they enter the viewport. */
 export function useScrollReveal() {
   useEffect(() => {
+    document.documentElement.classList.add('js-motion')
     const elements = Array.from(document.querySelectorAll('[data-motion-reveal]'))
     if (!elements.length) return undefined
 

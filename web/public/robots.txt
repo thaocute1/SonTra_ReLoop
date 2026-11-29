@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /bql-portal/
+Disallow: /staff/
+Disallow: /vendor/
+Disallow: /partner/dashboard
+Disallow: /partner/bookings
+Disallow: /partner/experiences
+Disallow: /partner/inbox
+Disallow: /partner/assistant
+Disallow: /payment/
+
+Sitemap: https://sontrareloop.vn/sitemap.xml

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import flashSaleService from '../../services/flashSaleService';
 import { realtimeBus } from '../../lib/realtimeBus';
+import { resolveTrailImage } from '../../utils/trailImages';
 import {
   computeRemainingSeconds,
   formatCountdown,
@@ -616,7 +617,7 @@ export const CampaignListPage = () => {
                                         className="rounded-xl border border-[var(--sr-border)] bg-[var(--sr-bg-page)]/35 p-3.5 flex gap-3.5 items-start"
                                       >
                                         <img
-                                          src={item.tour_cover_image || 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=200&q=80'}
+                                          src={resolveTrailImage({ title: item.tour_title, cover_image_url: item.tour_cover_image }).src}
                                           alt={item.tour_title}
                                           className="w-20 h-20 rounded-lg object-cover shrink-0 border border-[var(--sr-border)]"
                                         />

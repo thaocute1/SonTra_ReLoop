@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Calendar as CalendarIcon,
   Check,
@@ -10,6 +11,7 @@ import {
   UserCheck,
   X,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { api } from "../../lib/axios";
 import { extractErrorMessage } from "../../utils/apiError";
@@ -93,11 +95,22 @@ const REFUND_BADGE_MAP = {
 const formatMoney = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
 
 export const VendorBookingsPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isFlashTabQuery = searchParams.get("tab") === "flash-sale";
   const [activeTab, setActiveTab] = useState("list");
-  const [viewMode, setViewMode] = useState("table");
+  const [viewMode, setViewMode] = useState(() => (isFlashTabQuery ? "flash_sale" : "table"));
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
+
+  useEffect(() => {
+    if (isFlashTabQuery) {
+      setActiveTab("list");
+      setViewMode("flash_sale");
+    } else if (viewMode === "flash_sale") {
+      setViewMode("table");
+    }
+  }, [isFlashTabQuery]);
   const [calendarSelectedDate, setCalendarSelectedDate] = useState(() => toDateKey(new Date()));
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [toastMessage, setToastMessage] = useState("");
@@ -320,7 +333,10 @@ export const VendorBookingsPage = () => {
     return true;
   });
 
+  const flashSaleBookings = bookings.filter((b) => b.is_flash_sale);
+
   const filteredBookings = calendarBookings.filter((b) => {
+    if (viewMode === "flash_sale" && !b.is_flash_sale) return false;
     if (!selectedDate) return true;
     const normalized = normalizeDateKey(b.booking_date) || normalizeDateKey(b.booking_date_formatted);
     return normalized === selectedDate;
@@ -364,6 +380,7 @@ export const VendorBookingsPage = () => {
                 onClick={() => {
                   setActiveTab("list");
                   setViewMode("table");
+                  setSearchParams({}, { replace: true });
                 }}
                 className={`sr-tab ${activeTab === "list" && viewMode === "table" ? "is-selected" : ""}`}
               >
@@ -372,10 +389,25 @@ export const VendorBookingsPage = () => {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeTab === "list" && viewMode === "flash_sale"}
+                onClick={() => {
+                  setActiveTab("list");
+                  setViewMode("flash_sale");
+                  setSearchParams({ tab: "flash-sale" }, { replace: true });
+                }}
+                className={`sr-tab ${activeTab === "list" && viewMode === "flash_sale" ? "is-selected" : ""}`}
+              >
+                <Zap size={13} className="inline mr-1" aria-hidden="true" />
+                Khách Flash Sale ({flashSaleBookings.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeTab === "list" && viewMode === "calendar"}
                 onClick={() => {
                   setActiveTab("list");
                   setViewMode("calendar");
+                  setSearchParams({}, { replace: true });
                 }}
                 className={`sr-tab ${activeTab === "list" && viewMode === "calendar" ? "is-selected" : ""}`}
               >
@@ -719,8 +751,14 @@ export const VendorBookingsPage = () => {
                               {b.order_code || `#${b.id}`}
                             </td>
                             <td>
-                              <div className="font-semibold text-[var(--sr-text-primary)]">
-                                {b.customer_name}
+                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--sr-text-primary)]">
+                                <span>{b.customer_name}</span>
+                                {b.is_flash_sale && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                    <Zap size={10} aria-hidden="true" />
+                                    Flash Sale
+                                  </span>
+                                )}
                               </div>
                               <div className="text-xs text-[var(--sr-text-muted)]">
                                 {b.experience_name} ·{" "}

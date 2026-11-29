@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Lock, Mail, Mountain, Phone, User } from 'lucide-react'
+import { Lock, Mail, Phone, User } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Input } from '../../../components/ui'
 import AuthLayout from '../../../layouts/AuthLayout'
@@ -8,10 +8,22 @@ import { extractErrorMessage, extractFieldErrors, hasFormLevelError } from '../.
 import { authService } from '../api/authService'
 import { SocialAuthButtons } from '../components/SocialAuthButtons'
 
+function getSafeNextPath(search) {
+  try {
+    const raw = new URLSearchParams(search || '').get('next')
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null
+    if (raw === '/login' || raw === '/register') return null
+    return raw
+  } catch {
+    return null
+  }
+}
+
 export default function AuthPortalPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const isRegister = location.pathname === '/register'
+  const safeNextPath = getSafeNextPath(location.search)
 
   const [loginValues, setLoginValues] = useState({ email: '', password: '', remember: true })
   const [loginErrors, setLoginErrors] = useState({})
@@ -53,7 +65,12 @@ export default function AuthPortalPage() {
       const data = await authService.loginWithEmail(loginValues.email.trim(), loginValues.password)
       const role = data?.user?.role || localStorage.getItem('user_role')
       try { sessionStorage.setItem('sr_login_bubble', '1') } catch {}
-      navigate(getHomePathForRole(role) || '/dashboard/home', { replace: true })
+      const normalizedRole = (role || '').toLowerCase()
+      const target =
+        safeNextPath && (!normalizedRole || normalizedRole === 'customer')
+          ? safeNextPath
+          : getHomePathForRole(role) || '/dashboard/home'
+      navigate(target, { replace: true })
     } catch (error) {
       const fieldErrors = extractFieldErrors(error, { email: 'email', password: 'password' })
       if (!Object.keys(fieldErrors).length || hasFormLevelError(error)) {
@@ -86,7 +103,12 @@ export default function AuthPortalPage() {
         password: regValues.password,
       })
       try { sessionStorage.setItem('sr_login_bubble', '1') } catch {}
-      navigate(getHomePathForRole(data?.user?.role) || '/dashboard/home', { replace: true })
+      const role = data?.user?.role
+      const target =
+        safeNextPath && (!role || String(role).toLowerCase() === 'customer')
+          ? safeNextPath
+          : getHomePathForRole(role) || '/dashboard/home'
+      navigate(target, { replace: true })
     } catch (error) {
       const fieldErrors = extractFieldErrors(error, {
         name: 'fullName',
@@ -107,11 +129,16 @@ export default function AuthPortalPage() {
   const socialSuccess = (data) => {
     const role = data?.user?.role || localStorage.getItem('user_role')
     try { sessionStorage.setItem('sr_login_bubble', '1') } catch {}
-    navigate(getHomePathForRole(role) || '/dashboard/home', { replace: true })
+    const normalizedRole = (role || '').toLowerCase()
+    const target =
+      safeNextPath && (!normalizedRole || normalizedRole === 'customer')
+        ? safeNextPath
+        : getHomePathForRole(role) || '/dashboard/home'
+    navigate(target, { replace: true })
   }
 
   const switchMode = (targetPath) => {
-    navigate(targetPath)
+    navigate(`${targetPath}${location.search || ''}`)
   }
 
   return (
@@ -124,8 +151,8 @@ export default function AuthPortalPage() {
             {/* Login View */}
             <div className={`auth-motion-view auth-motion-view--login ${!isRegister ? 'is-active' : ''}`} aria-hidden={isRegister}>
               <Link to="/" className="auth-v2-brand" aria-label="Trang chủ Sơn Trà ReLoop">
-                <span className="auth-v2-brand__badge" aria-hidden="true">
-                  <Mountain size={18} strokeWidth={2.2} />
+                <span className="auth-v2-brand__badge overflow-hidden" aria-hidden="true">
+                  <img src="/assets/figma/landing-logo.png" alt="" className="w-full h-full object-cover" />
                 </span>
                 <span className="auth-v2-brand__name">Sơn Trà ReLoop</span>
               </Link>
@@ -200,8 +227,8 @@ export default function AuthPortalPage() {
             {/* Register View */}
             <div className={`auth-motion-view auth-motion-view--register ${isRegister ? 'is-active' : ''}`} aria-hidden={!isRegister}>
               <Link to="/" className="auth-v2-brand" aria-label="Trang chủ Sơn Trà ReLoop">
-                <span className="auth-v2-brand__badge" aria-hidden="true">
-                  <Mountain size={18} strokeWidth={2.2} />
+                <span className="auth-v2-brand__badge overflow-hidden" aria-hidden="true">
+                  <img src="/assets/figma/landing-logo.png" alt="" className="w-full h-full object-cover" />
                 </span>
                 <span className="auth-v2-brand__name">Sơn Trà ReLoop</span>
               </Link>

@@ -489,6 +489,22 @@ export const UserTripChatPage = () => {
               <div className="text-sm font-semibold text-[var(--sr-text-primary)]">
                 {selectedTrip.tour_title}
               </div>
+              {tripDetail?.vendor_name && (
+                <div className="text-xs text-[var(--sr-text-secondary)]">
+                  Đơn vị: <strong>{tripDetail.vendor_name}</strong>
+                </div>
+              )}
+              {tripDetail?.tour_type_label && (
+                <div className="text-xs text-[var(--sr-text-muted)]">
+                  Phân loại: {tripDetail.tour_type_label}
+                  {tripDetail?.difficulty_label ? ` · ${tripDetail.difficulty_label}` : ""}
+                </div>
+              )}
+              {tripDetail?.meeting_point && (
+                <div className="text-xs text-[var(--sr-text-muted)]">
+                  Điểm tập trung: {tripDetail.meeting_point}
+                </div>
+              )}
               <div className="text-xs text-[var(--sr-text-secondary)] sr-tabular">
                 Khởi hành: {tripDetail?.date_formatted || selectedTrip.date_formatted || selectedTrip.scheduled_date}
                 {tripDetail?.time_slot ? ` (${tripDetail.time_slot})` : ""}
@@ -505,6 +521,27 @@ export const UserTripChatPage = () => {
             </p>
           )}
         </div>
+
+        {selectedTrip && Array.isArray(tripDetail?.customers) && tripDetail.customers.length > 0 && (
+          <div className="flex flex-col gap-2 pb-3 border-b border-[var(--sr-border)]">
+            <h2 className="text-xs font-semibold text-[var(--sr-text-primary)] m-0">
+              Thành viên tham gia ({tripDetail.customers.length})
+            </h2>
+            <ul className="m-0 list-none p-0 flex flex-col gap-1.5">
+              {tripDetail.customers.slice(0, 8).map((member) => (
+                <li
+                  key={member.id}
+                  className="flex items-center justify-between text-xs text-[var(--sr-text-secondary)]"
+                >
+                  <span className="truncate">{member.name}</span>
+                  <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular shrink-0 ml-2">
+                    {member.guests_count || 1} khách
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {selectedTrip && (
           <div className="flex flex-col gap-2">

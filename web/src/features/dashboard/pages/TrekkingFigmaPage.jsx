@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, BadgeCheck, Check, CheckCircle2, Flag, MessageSquare, Minus, Navigation, Pencil, Plus, RefreshCw, Star, UserCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BadgeCheck, Check, CheckCircle2, Clock, Flag, LayoutGrid, List, MessageSquare, Minus, Navigation, Pencil, Plus, RefreshCw, Star, UserCheck, X } from "lucide-react";
 import TourGuideReviewForm from "../../../components/reviews/TourGuideReviewForm";
 import { api } from "../../../lib/axios";
 import { realtimeBus } from "../../../lib/realtimeBus";
@@ -138,6 +138,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   const [loadingFlash, setLoadingFlash] = useState(true);
   const [selectedFlashSlot, setSelectedFlashSlot] = useState(null);
   const [remindedSlots, setRemindedSlots] = useState([]);
+  const [flashLayout, setFlashLayout] = useState("grid");
   const [vendorModalTarget, setVendorModalTarget] = useState(null);
   const [liveFlashToast, setLiveFlashToast] = useState("");
   const [flashPulse, setFlashPulse] = useState(false);
@@ -1753,15 +1754,60 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   }
 
   if (flashOnly) {
-    const heroDeal = visibleTours[0] || null;
-    const otherDeals = visibleTours.slice(1);
-    const bookedCount = heroDeal
-      ? Math.max(0, Number(heroDeal.campaign_item_id ? heroDeal.flash_sold_quantity : heroDeal.booked_count || 0))
-      : 0;
-    const maxCap = heroDeal
-      ? Math.max(1, Number(heroDeal.campaign_item_id && heroDeal.flash_slot_quantity ? heroDeal.flash_slot_quantity : heroDeal.max_capacity || 1))
-      : 1;
-    const fillPct = Math.min(100, Math.round((bookedCount / maxCap) * 100));
+    const getDealMetrics = (deal) => {
+      const bookedCount = Math.max(
+        0,
+        Number(deal.campaign_item_id ? deal.flash_sold_quantity : deal.booked_count || 0)
+      );
+      const maxCap = Math.max(
+        1,
+        Number(
+          deal.campaign_item_id && deal.flash_slot_quantity
+            ? deal.flash_slot_quantity
+            : deal.max_capacity || 1
+        )
+      );
+      const remaining = Math.max(
+        0,
+        Number(deal.flash_remaining_slots ?? deal.remaining_slots ?? maxCap - bookedCount)
+      );
+      const fillPct = Math.min(100, Math.round((bookedCount / maxCap) * 100));
+      const isExpired = flashMode === "expired";
+      const isSoldOut = remaining <= 0;
+      const isLowStock = !isExpired && !isSoldOut && (remaining <= 5 || fillPct >= 75);
+      const isReminded = remindedSlots.includes(`${selectedFlashSlot}-${deal.id}`);
+      const isDisabled = isExpired || (flashMode !== "remind" && isSoldOut);
+      const buttonLabel =
+        flashMode === "remind"
+          ? isReminded
+            ? "Đã nhắc"
+            : "Nhắc tôi"
+          : isExpired
+            ? "Hết giờ"
+            : isSoldOut
+              ? "Hết suất"
+              : "Đặt ngay";
+      return {
+        bookedCount,
+        maxCap,
+        remaining,
+        fillPct,
+        isExpired,
+        isSoldOut,
+        isLowStock,
+        isReminded,
+        isDisabled,
+        buttonLabel,
+      };
+    };
+
+    const handleDealAction = (deal) => {
+      if (flashMode === "remind") {
+        setRemindedSlots((prev) => [...new Set([...prev, `${selectedFlashSlot}-${deal.id}`])]);
+        return;
+      }
+      openBooking(deal, 1);
+    };
 
     return (
       <div className="sr-page">
@@ -1816,15 +1862,58 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           }
         />
 
-        {/* Editorial Hero Flash Deal */}
+        {/* Toolbar: Count + Grid/List Layout Switcher */}
+        <div className="sr-fs-toolbar">
+          <p className="sr-fs-count">
+            {loadingList
+              ? "Đang tải danh sách suất ưu đãi..."
+              : `${visibleTours.length} suất khởi hành trong phiên ${selectedFlashSlot || ""}`}
+          </p>
+          <div className="sr-fs-view-toggle" role="group" aria-label="Kiểu hiển thị">
+            <button
+              type="button"
+              onClick={() => setFlashLayout("grid")}
+              aria-pressed={flashLayout === "grid"}
+              className={`sr-fs-view-btn ${flashLayout === "grid" ? "is-active" : ""}`}
+            >
+              <LayoutGrid size={14} aria-hidden="true" />
+              <span>Thẻ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFlashLayout("list")}
+              aria-pressed={flashLayout === "list"}
+              className={`sr-fs-view-btn ${flashLayout === "list" ? "is-active" : ""}`}
+            >
+              <List size={14} aria-hidden="true" />
+              <span>Danh sách</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Flash Sale Cards / List */}
         {loadingList ? (
-          <section className="sr-hero-feature" aria-busy="true" aria-label="Đang tải ưu đãi Flash Sale">
-            <div className="sr-hero-photo animate-pulse bg-stone-200/70" />
-            <div className="sr-hero-copy">
-              <div className="h-6 w-2/3 rounded bg-stone-200/70 animate-pulse" />
-              <div className="h-4 w-1/2 rounded bg-stone-200/70 animate-pulse" />
-            </div>
-          </section>
+          <div className={flashLayout === "grid" ? "sr-fs-grid" : "sr-fs-list"} aria-busy="true">
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={`fs-skeleton-${idx}`}
+                className={flashLayout === "grid" ? "sr-fs-card" : "sr-fs-row-card"}
+              >
+                <div
+                  className={
+                    flashLayout === "grid"
+                      ? "sr-fs-media animate-pulse bg-stone-200/70"
+                      : "sr-fs-row-thumb animate-pulse bg-stone-200/70"
+                  }
+                />
+                <div className="flex flex-1 flex-col gap-2">
+                  <div className="h-4 w-3/4 rounded bg-stone-200/70 animate-pulse" />
+                  <div className="h-3 w-1/2 rounded bg-stone-200/70 animate-pulse" />
+                  <div className="h-2 w-full rounded bg-stone-200/70 animate-pulse mt-1" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : toursError ? (
           <section className="sr-surface p-8 text-center flex flex-col items-center gap-3" role="alert">
             <AlertTriangle size={26} className="text-amber-600" aria-hidden="true" />
@@ -1835,184 +1924,209 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               <span>Thử lại</span>
             </button>
           </section>
-        ) : !heroDeal ? (
+        ) : visibleTours.length === 0 ? (
           <section className="sr-surface p-8 text-center">
             <h2 className="sr-h2">Chưa có suất Flash Sale nào</h2>
             <p className="sr-feature-meta mt-1">Hiện không có tour nào đang mở ưu đãi trong phiên này.</p>
           </section>
+        ) : flashLayout === "grid" ? (
+          <section className="sr-fs-grid" aria-label="Danh sách suất Flash Sale dạng thẻ">
+            {visibleTours.map((deal) => {
+              const m = getDealMetrics(deal);
+              return (
+                <article
+                  key={`fs-card-${deal.id}`}
+                  className={`sr-fs-card ${m.isExpired || m.isSoldOut ? "is-expired" : ""}`}
+                >
+                  <div
+                    className="sr-fs-media cursor-pointer"
+                    onClick={() => chooseTour(deal)}
+                  >
+                    <img src={deal.cover_image_url} alt={deal.title} />
+                    {Number(deal.discount || 0) > 0 && (
+                      <span className="sr-fs-badge">-{deal.discount}%</span>
+                    )}
+                  </div>
+
+                  <div className="sr-fs-body">
+                    <h3
+                      className="sr-fs-title"
+                      onClick={() => chooseTour(deal)}
+                      title={deal.title}
+                    >
+                      {deal.title}
+                    </h3>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`sr-fs-type-tag is-${deal.tour_type || "individual"}`}>
+                        {deal.tour_type_label}
+                      </span>
+                    </div>
+
+                    <p className="sr-fs-meta">
+                      <span>{deal.distance} km</span>
+                      <span>•</span>
+                      <span>{deal.difficulty_label || "Trung bình"}</span>
+                      {deal.total_reviews > 0 && (
+                        <>
+                          <span>•</span>
+                          <span>★ {deal.avg_rating.toFixed(1)}</span>
+                        </>
+                      )}
+                    </p>
+
+                    <div className="sr-fs-progress-wrap">
+                      <div className="sr-fs-progress-head sr-tabular">
+                        <span>Đã đặt {m.bookedCount}/{m.maxCap}</span>
+                        {m.isLowStock && (
+                          <span className="sr-fs-low-stock">Chỉ còn {m.remaining} chỗ</span>
+                        )}
+                      </div>
+                      <div className="sr-fs-progress-track">
+                        <div
+                          className={`sr-fs-progress-fill ${flashPulse ? "animate-pulse" : ""}`}
+                          style={{ width: `${m.fillPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="sr-fs-price-row sr-tabular">
+                      <span className={`sr-fs-price-now ${flashPulse ? "animate-pulse" : ""}`}>
+                        {money(deal.promo_price)}
+                      </span>
+                      {Number(deal.price) > Number(deal.promo_price) && (
+                        <span className="sr-fs-price-old">{money(deal.price)}</span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={m.isDisabled}
+                      onClick={() => handleDealAction(deal)}
+                      className={`sr-fs-btn ${flashMode === "remind" ? "is-remind" : ""}`}
+                    >
+                      {m.buttonLabel}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
         ) : (
-        <section className="sr-hero-feature" aria-label="Ưu đãi nổi bật nhất phiên">
-          <img
-            src={heroDeal.cover_image_url}
-            alt={heroDeal.title}
-            className="sr-hero-photo"
-          />
-          <div className="sr-hero-copy">
-            <div className="flex flex-col gap-2">
-              <p className="sr-urgent-text text-xs">
-                Ưu đãi sâu nhất phiên · Giảm {heroDeal.discount || 0}%
-              </p>
-              <h2 className="sr-feature-title">{heroDeal.title}</h2>
-              <p className="sr-feature-meta">
-                <button
-                  type="button"
-                  onClick={() => setVendorModalTarget(heroDeal)}
-                  className="inline-flex items-center gap-1 font-medium text-[var(--sr-text-primary)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
-                >
-                  <span>{heroDeal.vendor_name}</span>
-                  {heroDeal.vendor_verified && (
-                    <BadgeCheck size={13} className="text-emerald-600" aria-label="Đã xác minh" />
-                  )}
-                </button>{" "}
-                · {heroDeal.tour_type_label} · Tối đa {heroDeal.max_capacity} khách · Khởi hành: {heroDeal.next_departure} ·{" "}
-                {heroDeal.distance} km · {heroDeal.duration_hours} giờ ·{" "}
-                {heroDeal.total_reviews > 0
-                  ? `★ ${heroDeal.avg_rating.toFixed(1)} (${heroDeal.total_reviews} đánh giá)`
-                  : "Chưa có đánh giá"}{" "}
-                · Đã đặt {bookedCount}/{maxCap} suất
-              </p>
-              {heroDeal.has_price_tiers && heroDeal.current_tier && (
-                <p className="text-xs font-medium text-[var(--sr-accent-ink)] m-0">
-                  {heroDeal.current_tier.label}: còn {heroDeal.current_tier.remaining_in_tier} suất ở giá này
-                  {heroDeal.next_tier ? ` · Bậc kế: ${money(heroDeal.next_tier.price)}` : ""}
-                </p>
-              )}
-              <div className="sr-progress-track mt-1">
-                <div
-                  className={`sr-progress-fill is-urgent transition-all duration-500 ${flashPulse ? "animate-pulse" : ""}`}
-                  style={{ width: `${fillPct}%` }}
-                />
-              </div>
-            </div>
+          <section className="sr-fs-list" aria-label="Danh sách suất Flash Sale dạng hàng">
+            {visibleTours.map((deal) => {
+              const m = getDealMetrics(deal);
+              const pillText =
+                deal.has_price_tiers && deal.current_tier
+                  ? `${deal.current_tier.label}: còn ${deal.current_tier.remaining_in_tier} suất${
+                      deal.next_tier ? ` · Bậc kế: ${money(deal.next_tier.price)}` : ""
+                    }`
+                  : deal.next_departure && deal.next_departure !== "Chưa có lịch"
+                    ? `Khởi hành: ${deal.next_departure}`
+                    : `${deal.tour_type_label} · Tối đa ${deal.max_capacity} khách`;
 
-            <div className="sr-feature-footer">
-              <div>
-                <span className="sr-price-old sr-tabular">{money(heroDeal.price)}</span>
-                <span className={`sr-price-now sr-tabular ${flashPulse ? "text-[var(--sr-urgent-ink)] animate-pulse" : ""}`}>
-                  {money(heroDeal.promo_price)}
-                </span>
-              </div>
-              {flashMode === "remind" ? (
-                <button
-                  type="button"
-                  className="sr-btn sr-btn-secondary"
-                  onClick={() =>
-                    setRemindedSlots((prev) => [...new Set([...prev, `${selectedFlashSlot}-${heroDeal.id}`])])
-                  }
+              return (
+                <article
+                  key={`fs-row-${deal.id}`}
+                  className={`sr-fs-row-card ${m.isExpired || m.isSoldOut ? "is-expired" : ""}`}
                 >
-                  {remindedSlots.includes(`${selectedFlashSlot}-${heroDeal.id}`)
-                    ? "Đã bật nhắc lịch"
-                    : "Nhắc tôi khi mở phiên"}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="sr-btn sr-btn-primary"
-                  disabled={flashMode === "expired"}
-                  onClick={() => openBooking(heroDeal, 1)}
-                >
-                  {flashMode === "expired" ? "Phiên đã kết thúc" : "Đặt suất ưu đãi"}
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
+                  <div
+                    className="sr-fs-row-thumb cursor-pointer"
+                    onClick={() => chooseTour(deal)}
+                  >
+                    <img src={deal.cover_image_url} alt={deal.title} />
+                    {Number(deal.discount || 0) > 0 && (
+                      <span className="sr-fs-badge">-{deal.discount}%</span>
+                    )}
+                  </div>
+
+                  <div className="sr-fs-row-main">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3
+                        className="sr-fs-title"
+                        onClick={() => chooseTour(deal)}
+                        title={deal.title}
+                      >
+                        {deal.title}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setVendorModalTarget(deal)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--sr-text-secondary)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                      >
+                        <span>{deal.vendor_name}</span>
+                        {deal.vendor_verified && (
+                          <BadgeCheck size={13} className="text-emerald-600" aria-label="Đã xác minh" />
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="sr-fs-meta">
+                      <span className="inline-flex items-center gap-1">
+                        <Navigation size={12} aria-hidden="true" />
+                        <span>{deal.distance} km</span>
+                      </span>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} aria-hidden="true" />
+                        <span>{deal.duration_hours} giờ</span>
+                      </span>
+                      <span>•</span>
+                      <span>{deal.difficulty_label || "Trung bình"}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`sr-fs-type-tag is-${deal.tour_type || "individual"}`}>
+                        {deal.tour_type_label}
+                      </span>
+                      <span className="sr-fs-pill">{pillText}</span>
+                    </div>
+
+                    <div className="sr-fs-progress-wrap max-w-md">
+                      <div className="sr-fs-progress-head sr-tabular">
+                        <span>Đã đặt {m.bookedCount}/{m.maxCap}</span>
+                        {m.isLowStock && (
+                          <span className="sr-fs-low-stock">Chỉ còn {m.remaining} chỗ</span>
+                        )}
+                      </div>
+                      <div className="sr-fs-progress-track">
+                        <div
+                          className={`sr-fs-progress-fill ${flashPulse ? "animate-pulse" : ""}`}
+                          style={{ width: `${m.fillPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="sr-fs-row-aside sr-tabular">
+                    <div>
+                      <div className={`sr-fs-price-now ${flashPulse ? "animate-pulse" : ""}`}>
+                        {money(deal.promo_price)}/người
+                      </div>
+                      {Number(deal.price) > Number(deal.promo_price) && (
+                        <div className="sr-fs-price-old">{money(deal.price)}/người</div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1.5">
+                      <span className="text-[11px] text-[var(--sr-text-muted)]">
+                        {m.isExpired ? "Đã kết thúc" : slotCountdownLabel}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={m.isDisabled}
+                        onClick={() => handleDealAction(deal)}
+                        className={`sr-fs-row-btn ${flashMode === "remind" ? "is-remind" : ""}`}
+                      >
+                        {m.buttonLabel}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
         )}
-
-        {/* Other Session Deals Table */}
-        <section className="flex flex-col gap-3 pt-4 border-t border-[var(--sr-border)]">
-          <h2 className="sr-h2">Các chuyến khởi hành khác trong phiên</h2>
-          <div className="sr-table-wrap">
-            <table className="sr-table">
-              <caption className="sr-only">Danh sách các suất Flash Sale đang mở</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Tuyến đường</th>
-                  <th scope="col" className="sr-hide-mobile">Cự ly</th>
-                  <th scope="col" className="sr-hide-mobile">Chỗ còn lại</th>
-                  <th scope="col">Mức giảm</th>
-                  <th scope="col">Giá ưu đãi</th>
-                  <th scope="col">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loadingList ? (
-                  [0, 1].map((idx) => (
-                    <tr key={`fs-skeleton-${idx}`} aria-busy="true">
-                      <td><div className="h-4 w-44 rounded bg-stone-200/70 animate-pulse" /></td>
-                      <td className="sr-hide-mobile"><div className="h-4 w-16 rounded bg-stone-200/70 animate-pulse" /></td>
-                      <td className="sr-hide-mobile"><div className="h-4 w-16 rounded bg-stone-200/70 animate-pulse" /></td>
-                      <td><div className="h-4 w-12 rounded bg-stone-200/70 animate-pulse" /></td>
-                      <td><div className="h-4 w-20 rounded bg-stone-200/70 animate-pulse" /></td>
-                      <td><div className="h-7 w-16 rounded bg-stone-200/70 animate-pulse" /></td>
-                    </tr>
-                  ))
-                ) : (otherDeals.length ? otherDeals : visibleTours).length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-4 text-[var(--sr-text-muted)]">
-                      Chưa có suất Flash Sale nào trong phiên này.
-                    </td>
-                  </tr>
-                ) : (
-                (otherDeals.length ? otherDeals : visibleTours).map(
-                  (deal) => {
-                    const dealRemaining = deal.flash_remaining_slots ?? deal.remaining_slots ?? 0;
-                    const dealReminded = remindedSlots.includes(`${selectedFlashSlot}-${deal.id}`);
-                    return (
-                    <tr key={`fs-${deal.id}`}>
-                      <td className="font-medium text-[var(--sr-text-primary)]">
-                        <div>{deal.title}</div>
-                        <div className="text-xs font-normal text-[var(--sr-text-muted)]">
-                          {deal.tour_type_label} · Tối đa {deal.max_capacity} khách · Khởi hành: {deal.next_departure}
-                        </div>
-                      </td>
-                      <td className="sr-hide-mobile sr-tabular">{deal.distance} km</td>
-                      <td className="sr-hide-mobile sr-tabular">{dealRemaining} chỗ</td>
-                      <td className="sr-urgent-text sr-tabular">-{deal.discount || 0}%</td>
-                      <td className="font-semibold text-[var(--sr-text-primary)] sr-tabular">
-                        <div>{money(deal.promo_price)}</div>
-                        {deal.has_price_tiers && deal.current_tier && (
-                          <div className="text-xs font-normal text-[var(--sr-text-muted)]">
-                            Còn {deal.current_tier.remaining_in_tier} suất {deal.current_tier.label}
-                            {deal.next_tier ? ` · kế ${money(deal.next_tier.price)}` : ""}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {flashMode === "remind" ? (
-                          <button
-                            type="button"
-                            className="sr-btn sr-btn-secondary sr-btn-sm"
-                            onClick={() =>
-                              setRemindedSlots((prev) => [...new Set([...prev, `${selectedFlashSlot}-${deal.id}`])])
-                            }
-                          >
-                            {dealReminded ? "Đã nhắc" : "Nhắc tôi"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="sr-btn sr-btn-secondary sr-btn-sm"
-                            disabled={flashMode === "expired" || dealRemaining <= 0}
-                            onClick={() => openBooking(deal, 1)}
-                          >
-                            {flashMode === "expired"
-                              ? "Đã kết thúc"
-                              : dealRemaining <= 0
-                                ? "Hết suất"
-                                : "Giữ suất"}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                    );
-                  }
-                )
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
         <VendorProfileModal vendor={vendorModalTarget} onClose={() => setVendorModalTarget(null)} />
       </div>
     );

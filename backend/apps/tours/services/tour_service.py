@@ -694,6 +694,9 @@ class TourService:
                 ov.status = 'completed'
                 ov.save(update_fields=['status', 'updated_at'])
 
+        from apps.gamification.services.voucher_campaign_service import VoucherCampaignService
+        VoucherCampaignService.issue_first_trip_vouchers_if_eligible(customer)
+
         return {
             'id': ov.id,
             'status': 'completed',

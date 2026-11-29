@@ -20,6 +20,8 @@ import {
 import authService from "../../auth/api/authService";
 import ProfileEditModal from "../components/ProfileEditModal";
 import MyTrekkingBookingsModal from "../components/MyTrekkingBookingsModal";
+import CertificateModal from "../components/CertificateModal";
+import rewardService from "../../../services/rewardService";
 
 export default function ProfilePage() {
   const navigate = useNavigate();
@@ -32,6 +34,8 @@ export default function ProfilePage() {
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isBookingsModalOpen, setIsBookingsModalOpen] = useState(false);
+  const [isCertModalOpen, setIsCertModalOpen] = useState(false);
+  const [badges, setBadges] = useState([]);
   const [toastMessage, setToastMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -40,7 +44,11 @@ export default function ProfilePage() {
     async function fetchFreshProfile() {
       try {
         setLoading(true);
-        const data = await authService.getProfile();
+        const [data, badgeItems] = await Promise.all([
+          authService.getProfile(),
+          rewardService.fetchMyBadges(),
+        ]);
+        if (Array.isArray(badgeItems)) setBadges(badgeItems);
         if (data) {
           setUser(data);
           if (setCurrentUser) setCurrentUser(data);
@@ -251,40 +259,48 @@ export default function ProfilePage() {
 
             {/* Badges Collection Section */}
             <div className="flex flex-col gap-3">
-              <h3 className="text-[#191C1A] text-base font-bold font-fraunces m-0">
-                Bộ sưu tập huy hiệu Sơn Trà
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[#191C1A] text-base font-bold font-fraunces m-0">
+                  Bộ sưu tập huy hiệu Sơn Trà
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsCertModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#DCEBE3] px-3 py-1 text-xs font-semibold text-[#2F5D4A] border-0 cursor-pointer hover:bg-[#CFE4D8]"
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  Chứng nhận điện tử
+                </button>
+              </div>
 
-              <div className="flex items-center gap-4 sm:gap-6">
-                {/* Badge 1 */}
-                <div className="flex flex-col items-center gap-1.5 text-center">
-                  <div className="w-14 h-14 bg-[#DCEBE3] text-[#2F5D4A] rounded-full flex items-center justify-center border border-[#C5CCC7] shadow-xs">
-                    <ShieldCheck className="w-6 h-6" />
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+                {badges.length > 0 ? (
+                  badges.slice(0, 6).map((b) => (
+                    <div key={b.id} className="flex flex-col items-center gap-1.5 text-center" title={b.badge_description}>
+                      <div
+                        className={`w-14 h-14 rounded-full flex items-center justify-center border ${
+                          b.unlocked
+                            ? "bg-[#DCEBE3] text-[#2F5D4A] border-[#C5CCC7] shadow-xs"
+                            : "bg-[#F2F5F1] text-[#4A514C] border-[#C5CCC7] border-dashed"
+                        }`}
+                      >
+                        {b.unlocked ? <ShieldCheck className="w-6 h-6" /> : <Plus className="w-6 h-6" />}
+                      </div>
+                      <span className="text-[#4A514C] text-xs font-medium max-w-[96px]">
+                        {b.unlocked ? b.badge_name : `${b.badge_name} (Chưa mở)`}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex flex-col items-center gap-1.5 text-center">
+                    <div className="w-14 h-14 bg-[#F2F5F1] text-[#4A514C] rounded-full flex items-center justify-center border border-[#C5CCC7] border-dashed">
+                      <Plus className="w-6 h-6" />
+                    </div>
+                    <span className="text-[#4A514C] text-xs font-medium">
+                      Chưa mở khoá
+                    </span>
                   </div>
-                  <span className="text-[#4A514C] text-xs font-medium">
-                    Bảo vệ Voọc
-                  </span>
-                </div>
-
-                {/* Badge 2 */}
-                <div className="flex flex-col items-center gap-1.5 text-center">
-                  <div className="w-14 h-14 bg-[#DCEBE3] text-[#2F5D4A] rounded-full flex items-center justify-center border border-[#C5CCC7] shadow-xs">
-                    <TrendingUp className="w-6 h-6" />
-                  </div>
-                  <span className="text-[#4A514C] text-xs font-medium">
-                    Trekker kiên cường
-                  </span>
-                </div>
-
-                {/* Badge 3 (Locked) */}
-                <div className="flex flex-col items-center gap-1.5 text-center">
-                  <div className="w-14 h-14 bg-[#F2F5F1] text-[#4A514C] rounded-full flex items-center justify-center border border-[#C5CCC7] border-dashed">
-                    <Plus className="w-6 h-6" />
-                  </div>
-                  <span className="text-[#4A514C] text-xs font-medium">
-                    Chưa mở khoá
-                  </span>
-                </div>
+                )}
               </div>
             </div>
 
@@ -361,6 +377,12 @@ export default function ProfilePage() {
       <MyTrekkingBookingsModal
         isOpen={isBookingsModalOpen}
         onClose={() => setIsBookingsModalOpen(false)}
+      />
+
+      {/* Electronic Certificates Modal */}
+      <CertificateModal
+        isOpen={isCertModalOpen}
+        onClose={() => setIsCertModalOpen(false)}
       />
     </div>
   );

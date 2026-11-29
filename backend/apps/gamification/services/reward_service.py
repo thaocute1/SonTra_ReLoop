@@ -19,7 +19,8 @@ class RewardService:
             deleted_at__isnull=True,
             effective_from__lte=now,
             effective_to__gte=now,
-            approval_status='approved'
+            approval_status='approved',
+            reward_type__in=['discount', 'gift', 'experience'],
         ).select_related('vendor').order_by('-points_required')
 
     @staticmethod

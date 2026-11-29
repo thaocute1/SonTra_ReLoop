@@ -4,6 +4,7 @@ import { useOutletContext } from "react-router-dom";
 import authService from "../../auth/api/authService";
 import ProfileEditModal from "../components/ProfileEditModal";
 import MyTrekkingBookingsModal from "../components/MyTrekkingBookingsModal";
+import CertificateModal from "../components/CertificateModal";
 import rewardService from "../../../services/rewardService";
 import { useUserEco } from "../../../context/UserEcoContext";
 
@@ -27,9 +28,11 @@ export default function ProfileFigmaPage() {
   const [user, setUser] = useState(() => outlet.currentUser || JSON.parse(localStorage.getItem("user_info") || "null"));
   const [editOpen, setEditOpen] = useState(false);
   const [bookingsOpen, setBookingsOpen] = useState(false);
+  const [certsOpen, setCertsOpen] = useState(false);
   const [vouchersOpen, setVouchersOpen] = useState(false);
   const [vouchers, setVouchers] = useState([]);
   const [vouchersLoading, setVouchersLoading] = useState(false);
+  const [badges, setBadges] = useState([]);
 
   useEffect(() => {
     authService.getProfile().then((data) => {
@@ -38,6 +41,9 @@ export default function ProfileFigmaPage() {
       outlet.setCurrentUser?.(data);
       if (data.total_eco_points !== undefined) outlet.updateUserPoints?.(data.total_eco_points);
     }).catch(() => {});
+    rewardService.fetchMyBadges().then((items) => {
+      if (Array.isArray(items)) setBadges(items);
+    });
   }, []);
 
   const name = user?.name || user?.full_name || user?.email?.split("@")[0] || "Phương Thảo";
@@ -77,12 +83,20 @@ export default function ProfileFigmaPage() {
         </div>
         <h2>Bộ sưu tập huy hiệu</h2>
         <div className="figma-badges">
-          <article><span><Award /></span><small>Người bảo vệ Voọc</small></article>
-          <article><span><TrendingUp /></span><small>Trekker kiên cường</small></article>
-          <article><span className="locked"><Plus /></span><small>Chưa mở khóa</small></article>
+          {badges.length > 0 ? badges.slice(0, 6).map((b) => (
+            <article key={b.id} title={b.badge_description}>
+              <span className={b.unlocked ? "" : "locked"}>
+                {b.unlocked ? <Award /> : <Plus />}
+              </span>
+              <small>{b.unlocked ? b.badge_name : `${b.badge_name} (Chưa mở)`}</small>
+            </article>
+          )) : (
+            <article><span className="locked"><Plus /></span><small>Hoàn thành nhiệm vụ để mở khóa huy hiệu</small></article>
+          )}
         </div>
         <nav className="figma-profile-links">
           <button type="button" onClick={() => setBookingsOpen(true)}><Clock3 /><span>Lịch sử chuyến đi</span><ChevronRight /></button>
+          <button type="button" onClick={() => setCertsOpen(true)}><Award /><span>Chứng nhận điện tử</span><ChevronRight /></button>
           <button type="button" onClick={openVouchers}><Ticket /><span>Voucher của tôi</span><ChevronRight /></button>
           <button type="button" onClick={() => setEditOpen(true)}><Settings /><span>Cài đặt tài khoản</span><ChevronRight /></button>
           <button type="button" className="logout" onClick={logout}><LogOut /><span>Đăng xuất</span></button>
@@ -91,6 +105,7 @@ export default function ProfileFigmaPage() {
     </main>
     <ProfileEditModal isOpen={editOpen} onClose={() => setEditOpen(false)} currentUser={user} onProfileUpdated={updated} />
     <MyTrekkingBookingsModal isOpen={bookingsOpen} onClose={() => setBookingsOpen(false)} />
+    <CertificateModal isOpen={certsOpen} onClose={() => setCertsOpen(false)} />
     {vouchersOpen && <div className="figma-simple-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-dialog-title" onClick={() => setVouchersOpen(false)}>
       <section onClick={(event) => event.stopPropagation()}>
         <header><h2 id="voucher-dialog-title">Voucher của tôi</h2><button type="button" aria-label="Đóng" onClick={() => setVouchersOpen(false)}>×</button></header>

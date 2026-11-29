@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Check, Copy, HeartHandshake } from "lucide-react";
-import { api } from "../../../lib/axios";
+import { Link, useNavigate } from "react-router-dom";
+import { Award, Check, Copy, ExternalLink } from "lucide-react";
 import { useUserEco } from "../../../context/UserEcoContext";
 import rewardService from "../../../services/rewardService";
 import { PageHeader } from "../../../components/ui/SaasPrimitives";
-import { extractErrorMessage } from "../../../utils/apiError";
+import CertificateModal from "../components/CertificateModal";
 
 export default function MarketplaceFigmaPage() {
   const navigate = useNavigate();
@@ -17,20 +16,18 @@ export default function MarketplaceFigmaPage() {
   const [items, setItems] = useState([]);
   const [myVouchers, setMyVouchers] = useState([]);
   const [ledger, setLedger] = useState([]);
-  const [donationProjects, setDonationProjects] = useState([]);
-  const [userDonatedPoints, setUserDonatedPoints] = useState(0);
-  const [userDonationsCount, setUserDonationsCount] = useState(0);
+  const [certificates, setCertificates] = useState([]);
+  const [certModalOpen, setCertModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [redeemingId, setRedeemingId] = useState(null);
-  const [donatingCode, setDonatingCode] = useState(null);
 
   const loadRewardData = useCallback(async () => {
     setLoading(true);
-    const [rewardsRes, vouchersRes, ledgerRes, donateRes] = await Promise.allSettled([
+    const [rewardsRes, vouchersRes, ledgerRes, certsRes] = await Promise.allSettled([
       rewardService.fetchRewards(),
       rewardService.fetchMyVouchers(),
       rewardService.fetchPointsLedger(),
-      api.get("/gamification/rewards/donate/"),
+      rewardService.fetchMyCertificates(),
     ]);
 
     if (rewardsRes.status === "fulfilled" && Array.isArray(rewardsRes.value)) {
@@ -48,11 +45,10 @@ export default function MarketplaceFigmaPage() {
     } else {
       setLedger([]);
     }
-    if (donateRes.status === "fulfilled" && donateRes.value?.data) {
-      const d = donateRes.value.data;
-      setDonationProjects(Array.isArray(d.projects) ? d.projects : []);
-      setUserDonatedPoints(Number(d.user_donated_points || 0));
-      setUserDonationsCount(Number(d.user_donations_count || 0));
+    if (certsRes.status === "fulfilled" && Array.isArray(certsRes.value)) {
+      setCertificates(certsRes.value);
+    } else {
+      setCertificates([]);
     }
     setLoading(false);
   }, []);
@@ -71,32 +67,6 @@ export default function MarketplaceFigmaPage() {
     if (tab === "gifts") return items.filter((item) => item.type === "gift");
     return items.filter((item) => item.type !== "donation");
   }, [items, tab]);
-
-  const handleDonate = async (project) => {
-    const required = Number(project.points_required || 0);
-    if (points < required) {
-      showToast(`Bạn cần thêm ${required - points} RE-Points để quyên góp cho dự án này.`);
-      return;
-    }
-    setDonatingCode(project.code);
-    try {
-      const res = await api.post("/gamification/rewards/donate/", {
-        project_code: project.code,
-      });
-      if (typeof res.data?.new_total_points === "number") {
-        updatePoints(res.data.new_total_points);
-      }
-      showToast(
-        res.data?.message || `Đã quyên góp ${required} RE-Points cho "${project.title}"!`
-      );
-      refreshEcoData();
-      loadRewardData();
-    } catch (err) {
-      showToast(extractErrorMessage(err, "Không thể thực hiện quyên góp lúc này."));
-    } finally {
-      setDonatingCode(null);
-    }
-  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -284,13 +254,12 @@ export default function MarketplaceFigmaPage() {
       {/* Band 2: Redemption Catalog */}
       <section className="flex flex-col gap-4 pt-5 border-t border-[var(--sr-border)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="sr-h2">Kho đổi thưởng &amp; Quyên góp Bảo tồn</h2>
+          <h2 className="sr-h2">Kho đổi thưởng</h2>
           <div className="sr-tabs" role="tablist" aria-label="Danh mục đổi thưởng">
             {[
               ["all", `Tất cả (${items.filter((it) => it.type !== "donation").length})`],
               ["vouchers", "Voucher giảm giá tour"],
               ["gifts", "Quà tặng sinh thái"],
-              ["donations", `Quyên góp Bảo tồn (${donationProjects.length})`],
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -306,65 +275,7 @@ export default function MarketplaceFigmaPage() {
           </div>
         </div>
 
-        {tab === "donations" ? (
-          <div className="flex flex-col gap-4">
-            <div className="rounded-xl border border-[var(--sr-border-strong)] bg-[var(--sr-accent-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-[var(--sr-accent-ink)] font-semibold">
-                <HeartHandshake size={16} aria-hidden="true" />
-                <span>
-                  Dùng điểm RE-Points đóng góp trực tiếp cho các dự án phục hồi rừng và bảo vệ Voọc chà vá tại Sơn Trà.
-                </span>
-              </div>
-              <span className="font-semibold text-[var(--sr-accent)] sr-tabular">
-                Bạn đã đóng góp: {userDonatedPoints.toLocaleString("vi-VN")} pts ({userDonationsCount} lượt)
-              </span>
-            </div>
-
-            {donationProjects.length === 0 ? (
-              <div className="sr-surface text-sm text-[var(--sr-text-muted)]">
-                Đang tải danh sách dự án bảo tồn...
-              </div>
-            ) : (
-              <div className="sr-voucher-grid">
-                {donationProjects.map((project) => {
-                  const required = Number(project.points_required || 0);
-                  const canAfford = points >= required;
-                  const shortage = Math.max(0, required - points);
-                  return (
-                    <article key={project.code} className="sr-voucher-card">
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-semibold text-[var(--sr-accent)] sr-tabular">
-                          {required.toLocaleString("vi-VN")} RE-Points · {project.impact_label}
-                        </span>
-                        <h3 className="sr-h2">{project.title}</h3>
-                        <p className="text-xs text-[var(--sr-text-muted)] m-0">
-                          {project.description}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        className={
-                          canAfford
-                            ? "sr-btn sr-btn-primary sr-btn-sm sr-btn-block"
-                            : "sr-btn sr-btn-sm sr-btn-block bg-[var(--sr-bg-subtle)] text-[var(--sr-text-muted)] border border-transparent"
-                        }
-                        disabled={!canAfford || donatingCode === project.code}
-                        onClick={() => handleDonate(project)}
-                      >
-                        {donatingCode === project.code
-                          ? "Đang ghi nhận..."
-                          : canAfford
-                          ? "Quyên góp ngay"
-                          : `Thiếu ${shortage.toLocaleString("vi-VN")} điểm`}
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : loading ? (
+        {loading ? (
           <div className="sr-surface text-sm text-[var(--sr-text-muted)]">
             Đang tải danh sách ưu đãi...
           </div>
@@ -419,6 +330,71 @@ export default function MarketplaceFigmaPage() {
         )}
       </section>
 
+      {/* Band 2.5: Electronic Certificates */}
+      <section className="flex flex-col gap-4 pt-5 border-t border-[var(--sr-border)]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Award size={18} className="text-[var(--sr-accent)]" aria-hidden="true" />
+            <h2 className="sr-h2">Chứng nhận điện tử ({certificates.length})</h2>
+          </div>
+          {certificates.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCertModalOpen(true)}
+              className="sr-btn sr-btn-secondary sr-btn-sm"
+            >
+              Xem &amp; In PDF
+            </button>
+          )}
+        </div>
+
+        {loading ? (
+          <div className="sr-surface text-sm text-[var(--sr-text-muted)]">
+            Đang tải chứng nhận...
+          </div>
+        ) : certificates.length === 0 ? (
+          <div className="sr-surface text-sm text-[var(--sr-text-muted)]">
+            Bạn chưa có chứng nhận điện tử nào. Hãy hoàn thành nhiệm vụ xanh hoặc hoạt động thu gom rác để nhận chứng nhận có mã QR xác thực.
+          </div>
+        ) : (
+          <div className="sr-voucher-grid">
+            {certificates.map((cert) => (
+              <article key={cert.id} className="sr-voucher-card">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-mono font-semibold text-[var(--sr-accent)]">
+                    {cert.certificate_code}
+                  </span>
+                  <h3 className="sr-h2">{cert.challenge_title}</h3>
+                  <p className="text-xs text-[var(--sr-text-muted)] m-0">
+                    Ngày cấp: {cert.issued_date || "—"} · +{cert.reward_points || 0} RE-Points
+                    {cert.trash_kg > 0 ? ` · ${cert.trash_kg} kg rác` : ""}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCertModalOpen(true)}
+                    className="sr-btn sr-btn-primary sr-btn-sm flex-1"
+                  >
+                    Xem &amp; In PDF
+                  </button>
+                  <Link
+                    to={`/verify/${cert.certificate_code}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="sr-btn sr-btn-secondary sr-btn-sm inline-flex items-center gap-1 no-underline"
+                  >
+                    <ExternalLink size={13} aria-hidden="true" />
+                    Xác thực
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Band 3: Clean Borderless Transaction History */}
       <section className="flex flex-col gap-3 pt-5 border-t border-[var(--sr-border)]">
         <h2 className="sr-h2">Lịch sử giao dịch điểm gần đây</h2>
@@ -468,6 +444,7 @@ export default function MarketplaceFigmaPage() {
           </div>
         )}
       </section>
+      <CertificateModal isOpen={certModalOpen} onClose={() => setCertModalOpen(false)} />
     </div>
   );
 }

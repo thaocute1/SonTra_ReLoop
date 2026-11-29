@@ -35,6 +35,8 @@ const AdminContentPage = lazy(() => import('../pages/admin/AdminContentPage'))
 const CampaignListPage = lazy(() => import('../pages/admin/CampaignListPage'))
 const UserManagementPage = lazy(() => import('../pages/admin/UserManagementPage'))
 const MissionReviewPage = lazy(() => import('../pages/admin/MissionReviewPage'))
+const AdminVouchersPage = lazy(() => import('../pages/admin/AdminVouchersPage'))
+const CertificateVerifyPage = lazy(() => import('../pages/public/CertificateVerifyPage'))
 const StaffDashboardPage = lazy(() => import('../pages/staff/StaffDashboardPage'))
 
 const VendorOnboardingPage = lazy(() => import('../pages/partner/VendorOnboardingPage'))
@@ -93,6 +95,7 @@ export default function AppRoutes() {
       {/* Partner / Vendor Public Routes */}
       <Route path="/partner" element={<PartnerLandingPage />} />
       <Route path="/partner/onboarding" element={<VendorOnboardingPage />} />
+      <Route path="/verify/:code" element={<CertificateVerifyPage />} />
       <Route path="/partner/login" element={<PartnerLoginPage />} />
       <Route path="/vendor/login" element={<Navigate to="/partner/login" replace />} />
       <Route path="/partner/register" element={<Navigate to="/partner/onboarding" replace />} />
@@ -168,6 +171,7 @@ export default function AppRoutes() {
           {/* 3. NỘI DUNG & HỆ THỐNG */}
           <Route path="/admin/content" element={<AdminContentPage />} />
           <Route path="/admin/campaigns" element={<CampaignListPage />} />
+          <Route path="/admin/vouchers" element={<AdminVouchersPage />} />
           <Route path="/admin/missions/review" element={<MissionReviewPage />} />
           <Route path="/admin/assistant" element={<ReLoopAssistantPage />} />
 

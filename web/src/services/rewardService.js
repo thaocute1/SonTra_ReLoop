@@ -65,6 +65,59 @@ export const rewardService = {
       return null;
     }
   },
+
+  async fetchMyBadges() {
+    try {
+      const response = await api.get('/gamification/my-badges/');
+      return response.data?.results || [];
+    } catch (error) {
+      console.warn("Backend my-badges unreachable:", error);
+      return [];
+    }
+  },
+
+  async fetchMyCertificates() {
+    try {
+      const response = await api.get('/gamification/my-certificates/');
+      return response.data?.results || [];
+    } catch (error) {
+      console.warn("Backend my-certificates unreachable:", error);
+      return [];
+    }
+  },
+
+  async verifyCertificate(code) {
+    const response = await api.get(`/gamification/certificates/verify/${encodeURIComponent(code)}/`);
+    return response.data;
+  },
+
+  async fetchAdminVouchers(rewardType = '') {
+    const params = rewardType ? { reward_type: rewardType } : {};
+    const response = await api.get('/gamification/admin/vouchers/', { params });
+    return response.data?.results || [];
+  },
+
+  async createAdminVoucher(payload) {
+    const response = await api.post('/gamification/admin/vouchers/', payload);
+    return response.data;
+  },
+
+  async updateAdminVoucher(id, payload) {
+    const response = await api.patch(`/gamification/admin/vouchers/${id}/`, payload);
+    return response.data;
+  },
+
+  async deleteAdminVoucher(id) {
+    const response = await api.delete(`/gamification/admin/vouchers/${id}/`);
+    return response.data;
+  },
+
+  async runWinbackCampaign(inactiveDays = 60) {
+    const response = await api.post('/gamification/admin/vouchers/run-winback/', {
+      inactive_days: inactiveDays,
+    });
+    return response.data;
+  },
 };
 
 export default rewardService;

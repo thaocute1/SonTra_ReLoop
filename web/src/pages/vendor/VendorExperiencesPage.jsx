@@ -280,6 +280,10 @@ export const VendorExperiencesPage = () => {
 
   const handleCreateTourSubmit = async (e) => {
     e.preventDefault();
+    if (wizardStep < 3) {
+      setWizardStep((s) => s + 1);
+      return;
+    }
     if (!newTourForm.title.trim()) {
       showToast("Vui lòng nhập tên trải nghiệm trekking.");
       return;
@@ -1075,14 +1079,18 @@ export const VendorExperiencesPage = () => {
               </button>
               {wizardStep < 3 ? (
                 <button
+                  key="wizard-next-btn"
                   type="button"
-                  onClick={() => setWizardStep((s) => s + 1)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setWizardStep((s) => s + 1);
+                  }}
                   className="sr-btn sr-btn-primary"
                 >
                   Tiếp tục
                 </button>
               ) : (
-                <button type="submit" className="sr-btn sr-btn-primary">
+                <button key="wizard-submit-btn" type="submit" className="sr-btn sr-btn-primary">
                   Gửi BQL phê duyệt
                 </button>
               )}

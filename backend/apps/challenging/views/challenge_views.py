@@ -15,6 +15,7 @@ from apps.accounts.models.user_models import Users
 from apps.orders.models.order_models import OrderVendors, OrderItems
 from apps.gamification.models.gamification_models import Badges
 from apps.gamification.models.gamification_models import EcoTrashSubmissions, PointsLedger
+from apps.gamification.services.certificate_service import CertificateService
 from ..models.challenge_models import Challenges, ChallengeAttempts, ChallengeCheckpoints, CheckinLogs
 
 
@@ -301,12 +302,14 @@ class MissionCompleteView(APIView):
                 'vendor': challenge.vendor, 'badge_name': challenge.badge_name,
                 'badge_icon_url': challenge.badge_icon_url, 'badge_description': challenge.badge_description,
             })
+            cert = CertificateService.issue_for_attempt(attempt, user)
 
             return Response({
                 'success': True,
                 'message': f'Chúc mừng! Bạn đã hoàn thành "{challenge.title}" và nhận +{reward} RE-Points! 🎉',
                 'new_total_points': user.total_eco_points,
                 'points_awarded': reward,
+                'certificate_code': cert.certificate_code if cert else None,
                 'evidence': {
                     'photo_url': proof_url,
                     'gps_recorded': bool(checkpoint_link and latitude and longitude),
@@ -374,8 +377,14 @@ class MissionReviewView(APIView):
             if not PointsLedger.objects.filter(challenge_attempt=attempt).exists():
                 PointsLedger.objects.create(user=attempt.customer, points_change=attempt.challenge.reward_points or 0, reason=f'Hoàn thành nhiệm vụ: {attempt.challenge.title}', reference_type='challenge_completion', challenge_attempt=attempt, eco_trash_submission=submission)
             Badges.objects.get_or_create(customer=attempt.customer, challenge=attempt.challenge, defaults={'vendor': attempt.challenge.vendor, 'badge_name': attempt.challenge.badge_name, 'badge_icon_url': attempt.challenge.badge_icon_url, 'badge_description': attempt.challenge.badge_description})
+            cert = CertificateService.issue_for_attempt(attempt, attempt.customer)
             attempt.customer.refresh_from_db()
-            return Response({'success': True, 'status': 'completed', 'new_total_points': attempt.customer.total_eco_points})
+            return Response({
+                'success': True,
+                'status': 'completed',
+                'new_total_points': attempt.customer.total_eco_points,
+                'certificate_code': cert.certificate_code if cert else None,
+            })
 
 
 class StaffDashboardStatsView(APIView):

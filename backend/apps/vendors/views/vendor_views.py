@@ -32,9 +32,14 @@ class VendorRegisterView(APIView):
     def post(self, request):
         serializer = VendorRegisterSerializer(data=request.data)
         if not serializer.is_valid():
+            detail_parts = []
+            for field, msgs in serializer.errors.items():
+                text = msgs[0] if isinstance(msgs, (list, tuple)) and msgs else str(msgs)
+                detail_parts.append(str(text))
+            detail_msg = " ".join(detail_parts).strip()
             return Response({
                 "status": "error",
-                "message": "Dữ liệu hồ sơ không hợp lệ.",
+                "message": detail_msg or "Dữ liệu hồ sơ không hợp lệ.",
                 "errors": serializer.errors
             }, status=status.HTTP_400_BAD_REQUEST)
 

@@ -22,6 +22,8 @@ class AuthService:
             phone=phone,
             role='customer'
         )
+        from apps.gamification.services.voucher_campaign_service import VoucherCampaignService
+        VoucherCampaignService.issue_welcome_vouchers(user)
 
         return TokenService.generate_tokens_for_user(user)
 
@@ -55,6 +57,8 @@ class AuthService:
                 avatar_url=avatar_url,
                 role='customer'
             )
+            from apps.gamification.services.voucher_campaign_service import VoucherCampaignService
+            VoucherCampaignService.issue_welcome_vouchers(user)
         else:
             if user.status != 'active':
                 raise ValidationError({'error': 'Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động.'})

@@ -20,9 +20,8 @@ class VendorService:
 
     @staticmethod
     def _generate_default_password():
-        """Tạo mật khẩu khởi tạo ngẫu nhiên an toàn nếu đối tác chưa nhập"""
-        chars = string.ascii_letters + string.digits + '!@#$%'
-        return 'Vnd#' + ''.join(secrets.choice(chars) for _ in range(8))
+        """Mật khẩu khởi tạo mặc định khớp với thông báo bàn giao của BQL khi chưa nhập mật khẩu."""
+        return 'Vendor@2026'
 
     @classmethod
     def register_vendor(cls, data):

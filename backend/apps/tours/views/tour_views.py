@@ -42,8 +42,9 @@ class PublicTourListView(APIView):
     def get(self, request):
         difficulty = request.query_params.get('difficulty')
         search = request.query_params.get('search')
+        tour_type = request.query_params.get('tour_type')
         try:
-            tours = TourService.get_published_tours(difficulty=difficulty, search=search)
+            tours = TourService.get_published_tours(difficulty=difficulty, search=search, tour_type=tour_type)
         except DatabaseError:
             return database_unavailable_response(request, 'public tour list')
         return Response({

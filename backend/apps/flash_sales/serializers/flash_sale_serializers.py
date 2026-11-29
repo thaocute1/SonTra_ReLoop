@@ -11,6 +11,7 @@ from apps.vendors.models import Vendors
 class CampaignItemDetailSerializer(serializers.ModelSerializer):
     tour_id = serializers.IntegerField(source='tour.id', read_only=True)
     tour_title = serializers.CharField(source='tour.title', read_only=True)
+    tour_type = serializers.CharField(source='tour.tour_type', read_only=True)
     tour_slug = serializers.CharField(source='tour.slug', read_only=True)
     tour_cover_image = serializers.CharField(source='tour.cover_image_url', read_only=True)
     tour_difficulty = serializers.CharField(source='tour.difficulty_level', read_only=True)
@@ -33,7 +34,7 @@ class CampaignItemDetailSerializer(serializers.ModelSerializer):
         model = CampaignItems
         fields = [
             'id', 'session_id', 'vendor_id', 'vendor_name', 'tour_id',
-            'tour_title', 'tour_slug', 'tour_cover_image', 'tour_difficulty',
+            'tour_title', 'tour_type', 'tour_slug', 'tour_cover_image', 'tour_difficulty',
             'tour_duration', 'original_price', 'base_promo_price', 'promo_price',
             'discount_percent', 'slot_quantity', 'sold_quantity', 'remaining_slots',
             'is_sold_out', 'has_price_tiers', 'price_tiers', 'current_tier',

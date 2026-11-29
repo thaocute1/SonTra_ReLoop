@@ -6,6 +6,7 @@ import '../domain/vendor_repository.dart';
 import 'vendor_action_form.dart';
 import 'vendor_route_editor.dart';
 import 'vendor_revenue_chart.dart';
+import 'vendor_guide_detail_page.dart';
 
 class VendorPortalPage extends StatefulWidget {
   const VendorPortalPage({super.key, required this.onLogout, this.repository});
@@ -148,16 +149,23 @@ class _VendorPortalPageState extends State<VendorPortalPage>
               'description': 'Mô tả',
               'price': 'Giá niêm yết (đ)',
               'max_capacity': 'Sức chứa',
-              'difficulty_level': 'Cấp độ khó'
+              'difficulty_level': 'Cấp độ khó',
+              'tour_type': 'Hình thức tham gia'
             }, initial: {
               'price': 50000,
-              'max_capacity': 15
+              'max_capacity': 15,
+              'tour_type': 'individual'
             }, bounds: {
               'price': (50000, 999999999),
               'max_capacity': (1, 50)
             }, choices: {
+              'tour_type': {
+                'individual': 'Cá nhân',
+                'family': 'Gia đình',
+                'corporate': 'Doanh nghiệp'
+              },
               'difficulty_level': {
-                'easy': 'Dễ • gia đình',
+                'easy': 'Dễ',
                 'moderate': 'Trung bình',
                 'challenging': 'Thử thách'
               }
@@ -166,6 +174,18 @@ class _VendorPortalPageState extends State<VendorPortalPage>
     final points = await Navigator.push<List<VendorRecord>>(
         context, MaterialPageRoute(builder: (_) => const VendorRouteEditor()));
     if (points == null || !mounted) return;
+    List<VendorRecord> guides;
+    try {
+      guides = vendorRecords(await _api.request('vendors/guides/'))
+          .where((guide) => guide['status'] == 'active')
+          .toList();
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Không tải được hướng dẫn viên: $error')));
+      return;
+    }
+    if (!mounted) return;
     final schedule = await showDialog<VendorRecord>(
         context: context,
         builder: (_) => VendorActionForm(
@@ -174,12 +194,24 @@ class _VendorPortalPageState extends State<VendorPortalPage>
                   'departure_date': 'Ngày khởi hành',
                   'start_time': 'Giờ bắt đầu (HH:mm)',
                   'end_time': 'Giờ kết thúc (HH:mm)',
-                  'max_capacity': 'Sức chứa'
+                  'max_capacity': 'Sức chứa',
+                  'guide_id': 'Hướng dẫn viên phụ trách'
                 },
                 initial: {
                   'start_time': '06:00',
                   'end_time': '10:30',
-                  'max_capacity': basic['max_capacity']
+                  'max_capacity': basic['max_capacity'],
+                  'guide_id': guides.isEmpty ? '' : '${guides.first['id']}'
+                },
+                choices: {
+                  'guide_id': {
+                    '': guides.isEmpty
+                        ? 'Chưa có HDV – phân công sau'
+                        : 'Phân công sau',
+                    for (final guide in guides)
+                      '${guide['id']}':
+                          '${guide['name']} (${guide['email'] ?? ''})',
+                  }
                 },
                 bounds: const {
                   'max_capacity': (1, 50)
@@ -195,6 +227,7 @@ class _VendorPortalPageState extends State<VendorPortalPage>
       'end_point': points.last['name'],
       'initial_schedule': {
         ...schedule,
+        'guide_id': int.tryParse('${schedule['guide_id']}'),
         'time_slot': '${schedule['start_time']} - ${schedule['end_time']}'
       }
     });
@@ -431,6 +464,16 @@ class _VendorPortalPageState extends State<VendorPortalPage>
   Widget _heading(String text) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Text(text, style: Theme.of(context).textTheme.titleLarge));
+  String _recentOrderCode(VendorRecord row) {
+    for (final key in ['order_code', 'id']) {
+      final code = row[key]?.toString().trim();
+      if (code != null && code.isNotEmpty && code.toLowerCase() != 'null') {
+        return code.startsWith('#') ? code : '#$code';
+      }
+    }
+    return 'Chưa có mã đơn';
+  }
+
   Widget _card(String title, String subtitle,
           {Widget? trailing, VoidCallback? onTap}) =>
       Card(
@@ -514,7 +557,7 @@ class _VendorPortalPageState extends State<VendorPortalPage>
         if (_tab == 0) ...[
           _heading('Đơn đặt gần đây'),
           for (final row in vendorRecords(data['recent_bookings']))
-            _card('#${row['order_code']}',
+            _card(_recentOrderCode(row),
                 '${row['customer_name'] ?? ''} • ${row['status_label'] ?? row['status']}',
                 onTap: () => _select(2))
         ],
@@ -537,8 +580,18 @@ class _VendorPortalPageState extends State<VendorPortalPage>
             icon: const Icon(Icons.person_add_alt),
             label: const Text('Thêm hướng dẫn viên')),
         for (final row in vendorRecords(_data))
-          _card('${row['name']}',
-              '${row['email']}\n${row['phone'] ?? ''} • ${row['status']}'),
+          _card('${row['name'] ?? 'Hướng dẫn viên'}',
+              '${row['email'] ?? 'Chưa có email'}\n${row['phone'] ?? ''} • ${row['status'] == 'active' ? 'Đang hoạt động' : row['status'] ?? 'Chưa cập nhật'}',
+              trailing: const Icon(Icons.chevron_right), onTap: () async {
+            final deleted = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => VendorGuideDetailPage(
+                        api: _api, guideId: '${row['id']}')));
+            if (deleted == true && mounted) {
+              await _load();
+            }
+          }),
         if (vendorRecords(_data).isEmpty) const Text('Chưa có hướng dẫn viên.')
       ];
     }
@@ -588,7 +641,7 @@ class _VendorPortalPageState extends State<VendorPortalPage>
             }),
         for (final row in vendorRecords(data['bookings']))
           _card('#${row['order_code']} • ${row['customer_name']}',
-              '${row['experience_name']}\n${row['booking_date_formatted']} • ${row['time_slot']}\n${row['guests_label']} • ${row['total_price_formatted']}\n${row['status_label']} • ${row['payment_status_label']}',
+              '${row['experience_name'] ?? 'Tour trekking'}\n${row['booking_date_formatted'] ?? row['booking_date'] ?? 'Chưa có ngày khởi hành'} • ${row['time_slot'] ?? 'Chưa có giờ'}\n${row['guests_label'] ?? ''} • ${row['total_price_formatted'] ?? ''}\n${row['status_label'] ?? row['status'] ?? ''} • ${row['payment_status_label'] ?? row['payment_status'] ?? ''}',
               trailing: PopupMenuButton<String>(
                   enabled: !_busy,
                   onSelected: (status) async {
@@ -690,12 +743,21 @@ class _VendorPortalPageState extends State<VendorPortalPage>
                             const {
                               'title': 'Tên trải nghiệm',
                               'description': 'Mô tả',
-                              'price': 'Giá niêm yết (đ)'
+                              'price': 'Giá niêm yết (đ)',
+                              'tour_type': 'Hình thức tham gia'
                             },
                             initial: {
                               'title': tour['title'],
                               'description': tour['description'],
-                              'price': tour['price']
+                              'price': tour['price'],
+                              'tour_type': tour['tour_type'] ?? 'individual'
+                            },
+                            choices: const {
+                              'tour_type': {
+                                'individual': 'Cá nhân',
+                                'family': 'Gia đình',
+                                'corporate': 'Doanh nghiệp'
+                              }
                             },
                             bounds: const {'price': (50000, 999999999)},
                             method: 'PATCH'),
@@ -753,7 +815,12 @@ class _VendorPortalPageState extends State<VendorPortalPage>
                     title: Text(
                         '${schedule['departure_date']} • ${schedule['time_slot'] ?? ''}'),
                     subtitle: Text(
-                        '${schedule['status']} • ${schedule['booked_count'] ?? 0}/${schedule['max_capacity']} chỗ'))
+                        '${schedule['status']} • ${schedule['booked_count'] ?? 0}/${schedule['max_capacity']} chỗ\nHướng dẫn viên: ${schedule['guide_name'] ?? 'Chưa phân công'}'),
+                    trailing: IconButton(
+                      tooltip: 'Phân công hướng dẫn viên',
+                      icon: const Icon(Icons.person_add_alt_1_outlined),
+                      onPressed: _busy ? null : () => _assignGuide(schedule),
+                    ))
             ]),
       if (tours.isEmpty) const Text('Chưa có trải nghiệm.')
     ];

@@ -9,11 +9,12 @@ import 'mission_verify_page.dart';
 
 class MissionListPage extends StatefulWidget {
   const MissionListPage(
-      {super.key, MissionRepositoryImpl? repository, this.onTabChanged})
+      {super.key, MissionRepositoryImpl? repository, this.onTabChanged, this.onBack})
       : repository = repository ?? const MissionRepositoryImpl();
 
   final MissionRepositoryImpl repository;
   final ValueChanged<int>? onTabChanged;
+  final VoidCallback? onBack;
 
   @override
   State<MissionListPage> createState() => _MissionListPageState();
@@ -46,6 +47,17 @@ class _MissionListPageState extends State<MissionListPage> {
         appBar: AppBar(
           backgroundColor: const Color(0xFF4E7567),
           foregroundColor: Colors.white,
+          leading: IconButton(
+            tooltip: 'Quay lại',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: widget.onBack ?? () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              } else {
+                widget.onTabChanged?.call(0);
+              }
+            },
+          ),
           title: const Text('Hành động nhỏ - Tác động lớn',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           actions: [

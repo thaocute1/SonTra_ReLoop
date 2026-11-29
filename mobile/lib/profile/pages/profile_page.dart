@@ -130,12 +130,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       MaterialPageRoute<void>(
                           builder: (_) => const HealthPage()))),
               _ProfileAction(
-                  icon: Icons.history,
-                  label: 'Lịch sử chuyến đi',
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Lịch sử thanh toán',
                   onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                          builder: (_) => const ProfileHistoryPage()))),
+                          builder: (_) =>
+                              const ProfileHistoryPage(paymentHistory: true)))),
               _ProfileAction(
                   icon: Icons.confirmation_num_outlined,
                   label: 'Voucher của tôi',

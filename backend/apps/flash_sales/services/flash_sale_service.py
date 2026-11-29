@@ -16,6 +16,16 @@ from apps.accounts.models.notification_models import Notifications
 
 
 class FlashSaleService:
+    @classmethod
+    def get_public_sessions(cls):
+        sessions = (
+            CampaignSessions.objects.filter(campaign__status='active', status__in=['active', 'upcoming', 'ended'])
+            .select_related('campaign')
+            .prefetch_related(Prefetch('campaignitems_set', queryset=CampaignItems.objects.select_related('tour', 'vendor')))
+            .order_by('start_time', 'id')
+        )
+        return CampaignSessionDetailSerializer(sessions, many=True).data
+
     AUTO_EXTEND_WINDOW_MINUTES = 5
     AUTO_EXTEND_MIN_REMAINING_RATIO = 0.20
     DEFAULT_MAX_TICKETS_PER_CUSTOMER = 4

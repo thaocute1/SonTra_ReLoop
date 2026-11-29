@@ -26,6 +26,7 @@ class _SafeTrekkingPageState extends State<SafeTrekkingPage> {
   static const _line = Color(0xFFE1E9E5);
   final _searchController = TextEditingController();
   String _difficulty = 'all';
+  String _tourType = 'all';
   late Future<List<Tour>> _tours;
 
   @override
@@ -56,7 +57,9 @@ class _SafeTrekkingPageState extends State<SafeTrekkingPage> {
       final matchesSearch = query.isEmpty ||
           tour.title.toLowerCase().contains(query) ||
           tour.description.toLowerCase().contains(query);
-      return matchesDifficulty && matchesSearch;
+      return matchesDifficulty &&
+          matchesSearch &&
+          (_tourType == 'all' || tour.tourType == _tourType);
     }).toList();
   }
 
@@ -135,6 +138,8 @@ class _SafeTrekkingPageState extends State<SafeTrekkingPage> {
               const SizedBox(height: 12),
               _filters(),
               const SizedBox(height: 12),
+              _tourTypeFilters(),
+              const SizedBox(height: 12),
               FutureBuilder<List<Tour>>(
                 future: _tours,
                 builder: (context, snapshot) {
@@ -170,6 +175,39 @@ class _SafeTrekkingPageState extends State<SafeTrekkingPage> {
       ),
     );
   }
+
+  Widget _tourTypeFilters() => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _line)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Hình thức tham gia',
+              style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final type in const {
+              'all': 'Tất cả',
+              'individual': 'Cá nhân',
+              'family': 'Gia đình',
+              'corporate': 'Doanh nghiệp'
+            }.entries)
+              ChoiceChip(
+                label: Text(type.value),
+                selected: _tourType == type.key,
+                selectedColor: const Color(0xFFFCEBDD),
+                backgroundColor: const Color(0xFFF8FAF8),
+                side: BorderSide(
+                    color: _tourType == type.key
+                        ? const Color(0xFFFCEBDD)
+                        : _line),
+                labelStyle: const TextStyle(color: _ink, fontSize: 12),
+                onSelected: (_) => setState(() => _tourType = type.key),
+              ),
+          ]),
+        ]),
+      );
 
   Widget _filters() => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -293,6 +331,12 @@ class _TourCard extends StatelessWidget {
                     style: const TextStyle(
                         color: Color(0xFF7A8781), fontSize: 10)),
                 const SizedBox(height: 7),
+                Text('Hình thức: ${tour.tourTypeLabel}',
+                    style: const TextStyle(
+                        color: Color(0xFF4E7567),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 5),
                 Row(children: [
                   Text(
                       tour.priceFormatted.isEmpty

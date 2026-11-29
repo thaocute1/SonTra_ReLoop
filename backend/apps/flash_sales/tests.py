@@ -11,6 +11,21 @@ from .services.flash_sale_service import FlashSaleService
 
 
 class FlashSaleSecurityTests(SimpleTestCase):
+    def test_public_session_list_is_opt_in_and_keeps_active_session(self):
+        from rest_framework.test import APIRequestFactory
+        from .views.flash_sale_views import ActiveFlashSaleSessionView
+        module = 'apps.flash_sales.views.flash_sale_views.FlashSaleService.'
+        factory = APIRequestFactory()
+        with patch(module + 'get_active_session', return_value={'has_session': True, 'session': {'id': 1}}), patch(
+            module + 'get_public_sessions', return_value=[{'id': 1}, {'id': 2}]
+        ) as sessions:
+            response = ActiveFlashSaleSessionView.as_view()(factory.get('/active-session/'))
+            self.assertNotIn('sessions', response.data['data'])
+            sessions.assert_not_called()
+            response = ActiveFlashSaleSessionView.as_view()(factory.get('/active-session/', {'include_sessions': 'true'}))
+            self.assertEqual(response.data['data']['session']['id'], 1)
+            self.assertEqual(response.data['data']['sessions'], [{'id': 1}, {'id': 2}])
+
     def test_get_active_session_does_not_mutate_db(self):
         live_session = Mock(status='upcoming')
         module = 'apps.flash_sales.services.flash_sale_service.'

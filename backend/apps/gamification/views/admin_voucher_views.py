@@ -135,7 +135,21 @@ class AdminVoucherListCreateView(APIView):
             return Response({'error': 'Ngày kết thúc phải sau ngày bắt đầu.'}, status=status.HTTP_400_BAD_REQUEST)
 
         is_auto_trigger = reward_type in ('welcome', 'first_trip', 'winback')
-        points_required = 0 if is_auto_trigger else max(0, int(data.get('points_required') or 0))
+        if is_auto_trigger:
+            points_required = 0
+        else:
+            try:
+                points_required = int(data.get('points_required') or 0)
+            except (ValueError, TypeError):
+                return Response(
+                    {'error': 'Số RE-Points cần đổi phải là số nguyên hợp lệ.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if points_required <= 0:
+                return Response(
+                    {'error': 'Vui lòng nhập số RE-Points cần để đổi voucher (> 0).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         per_user_limit = max(1, int(data.get('per_user_limit') or 1))
         qty_raw = data.get('quantity_total')
         quantity_total = int(qty_raw) if qty_raw not in (None, '') else None
@@ -192,6 +206,15 @@ class AdminVoucherDetailView(APIView):
         if 'description' in data:
             voucher.description = str(data['description'] or '').strip()
             update_fields.append('description')
+        if 'points_required' in data and voucher.reward_type not in ('welcome', 'first_trip', 'winback'):
+            try:
+                pts = int(data['points_required'])
+            except (ValueError, TypeError):
+                return Response({'error': 'Số RE-Points phải là số nguyên hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
+            if pts <= 0:
+                return Response({'error': 'Số RE-Points cần đổi phải lớn hơn 0.'}, status=status.HTTP_400_BAD_REQUEST)
+            voucher.points_required = pts
+            update_fields.append('points_required')
 
         voucher.save(update_fields=update_fields)
         return Response({'success': True, 'voucher': _serialize_admin_voucher(voucher)}, status=status.HTTP_200_OK)

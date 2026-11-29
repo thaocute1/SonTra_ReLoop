@@ -1643,6 +1643,8 @@ class TourService:
                     'customer_email': customer_email,
                     'pickup_location': booking_data.get('pickup_location', 'Đà Nẵng'),
                     'special_notes': booking_data.get('special_notes', ''),
+                    'adults_count': adults,
+                    'children_count': children,
                     **({'flash_sale_breakdown': flash_breakdown} if flash_breakdown else {}),
                     **({'voucher_code': voucher_code, 'voucher_discount': voucher_discount} if voucher_discount else {}),
                     **({'points_discount': points_discount} if points_discount else {}),

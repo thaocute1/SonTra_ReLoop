@@ -78,7 +78,9 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   const [toursError, setToursError] = useState("");
   const [view, setView] = useState(() => (tourId ? "detail" : "list"));
   const [selected, setSelected] = useState(() => initialTour);
-  const [people, setPeople] = useState(1);
+  const [adultsCount, setAdultsCount] = useState(1);
+  const [childrenCount, setChildrenCount] = useState(0);
+  const totalGuests = adultsCount + childrenCount;
   const [paymentMethod, setPaymentMethod] = useState("payos");
   const [paypalConfig, setPaypalConfig] = useState(null);
   const [vnpayConfig, setVnpayConfig] = useState(null);
@@ -631,7 +633,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
 
   const chooseTour = async (tour) => {
     setSelected(tour);
-    setPeople(1);
+    setAdultsCount(1);
+    setChildrenCount(0);
     setBookingError("");
     setPriceChangeConflict(null);
     setLivePriceAlert(null);
@@ -666,7 +669,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     if (!payosOpen && view === "detail") {
       setReceipt(null);
     }
-  }, [selected?.id, selectedSchedule?.id, people, selectedVoucherCode, usePointsDiscount, paymentMethod]);
+  }, [selected?.id, selectedSchedule?.id, adultsCount, childrenCount, selectedVoucherCode, usePointsDiscount, paymentMethod]);
 
   const openDetail = async (tour) => {
     await chooseTour(tour);
@@ -676,7 +679,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
 
   const openBooking = async (tour, quantity = 1) => {
     await chooseTour(tour);
-    setPeople(quantity);
+    setAdultsCount(Math.max(1, Number(quantity || 1)));
+    setChildrenCount(0);
     setView("detail");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -696,12 +700,12 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
       setBookingError("Số điện thoại phải có từ 9 đến 15 chữ số.");
       return;
     }
-    if (people > Number(selectedSchedule.remaining_slots || 0)) {
+    if (totalGuests > Number(selectedSchedule.remaining_slots || 0)) {
       setBookingError(`Chuyến này chỉ còn ${selectedSchedule.remaining_slots} chỗ.`);
       return;
     }
 
-    const activeQuote = calculateClientTierQuote(selected, people);
+    const activeQuote = calculateClientTierQuote(selected, adultsCount, childrenCount);
     const expectedTotalPrice =
       selected?.campaign_item_id
         ? Number(overrideExpectedTotal !== null && typeof overrideExpectedTotal === "number" ? overrideExpectedTotal : activeQuote.grandTotal)
@@ -716,8 +720,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
         const response = await api.post("/orders/booking/", {
           tour_id: selected.id,
           schedule_id: selectedSchedule.id,
-          adults_count: people,
-          children_count: 0,
+          adults_count: adultsCount,
+          children_count: childrenCount,
           customer_name: bookingForm.customer_name.trim(),
           customer_phone: bookingForm.customer_phone.trim(),
           customer_email: bookingForm.customer_email.trim(),
@@ -802,7 +806,12 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   };
 
   if (view === "success") {
-    const total = Number(receipt?.total_price || (selected?.promo_price || selected?.price || 0) * people || 0);
+    const baseUnit = Number(selected?.promo_price || selected?.price || 0);
+    const fallbackTotal = adultsCount * baseUnit + Math.floor(childrenCount * baseUnit * 0.7);
+    const total = Number(receipt?.total_price || fallbackTotal || 0);
+    const guestSummary =
+      receipt?.guests_label ||
+      `${adultsCount} người lớn${childrenCount > 0 ? `, ${childrenCount} trẻ em` : ""}`;
     const chatTourId = receipt?.tour_id || selected?.id || "";
     const chatDate = receipt?.scheduled_date || selectedSchedule?.departure_date || "";
     const inboxParams = new URLSearchParams();
@@ -818,7 +827,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           <p className="sr-eyebrow">Thanh toán thành công</p>
           <h1 className="sr-h1">Đã kích hoạt chuyến đi của bạn</h1>
           <p className="sr-subtitle">
-            Mã đơn #{receipt?.order_code || receipt?.id} · {selected?.title} · {people} khách · Tổng thanh toán {money(total)}
+            Mã đơn #{receipt?.order_code || receipt?.id} · {selected?.title} · {guestSummary} · Tổng thanh toán {money(total)}
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <button
@@ -873,13 +882,23 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     const schedules = (selected.schedules || []).filter(
       (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
     );
-    const tierQuote = calculateClientTierQuote(selected, people);
+    const tierQuote = calculateClientTierQuote(selected, adultsCount, childrenCount);
     const unitPrice = Number(
       selected.campaign_item_id
         ? tierQuote.effectiveUnitPrice
         : selectedSchedule?.price || selected.price || 0
     );
-    const subtotal = selected.campaign_item_id ? tierQuote.grandTotal : unitPrice * people;
+    const baseAdultPrice = Number(
+      selected.campaign_item_id
+        ? tierQuote.currentTier?.price || selected.promo_price || selected.price || 0
+        : selectedSchedule?.price || selected.price || 0
+    );
+    const childUnitPrice = Math.floor(baseAdultPrice * 0.7);
+    const adultsSubtotal = adultsCount * baseAdultPrice;
+    const childrenSubtotal = childrenCount * childUnitPrice;
+    const subtotal = selected.campaign_item_id
+      ? tierQuote.grandTotal
+      : adultsSubtotal + childrenSubtotal;
     const usableVouchers = myVouchers.filter(
       (v) => v.status !== "used" && v.type !== "gift"
     );
@@ -1493,37 +1512,88 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               )}
             </div>
 
-            <div className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-[var(--sr-border)]">
-              <span className="text-xs font-medium">Số lượng khách</span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  aria-label="Giảm số lượng khách"
-                  className="sr-btn sr-btn-secondary sr-btn-sm"
-                  onClick={() => {
-                    setPriceChangeConflict(null);
-                    setPeople((p) => Math.max(1, p - 1));
-                  }}
-                >
-                  <Minus size={13} aria-hidden="true" />
-                </button>
-                <span className="text-sm font-semibold sr-tabular">{people}</span>
-                <button
-                  type="button"
-                  aria-label="Tăng số lượng khách"
-                  className="sr-btn sr-btn-secondary sr-btn-sm"
-                  onClick={() => {
-                    setPriceChangeConflict(null);
-                    const scheduleCap = Math.max(1, Number(selectedSchedule?.remaining_slots || 10));
-                    const flashCap = selected?.campaign_item_id && selected?.max_tickets_per_customer
-                      ? Math.min(scheduleCap, Number(selected.max_tickets_per_customer), Math.max(1, Number(selected.flash_remaining_slots || scheduleCap)))
-                      : scheduleCap;
-                    setPeople((p) => Math.min(flashCap, p + 1));
-                  }}
-                >
-                  <Plus size={13} aria-hidden="true" />
-                </button>
-              </div>
+            <div className="flex flex-col gap-2.5 px-3 py-3 rounded-lg border border-[var(--sr-border)]">
+              {(() => {
+                const scheduleCap = Math.max(1, Number(selectedSchedule?.remaining_slots || 10));
+                const flashCap = selected?.campaign_item_id && selected?.max_tickets_per_customer
+                  ? Math.min(scheduleCap, Number(selected.max_tickets_per_customer), Math.max(1, Number(selected.flash_remaining_slots || scheduleCap)))
+                  : scheduleCap;
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        <span className="text-xs font-medium">Vé người lớn</span>
+                        <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
+                          Giá gốc · {money(baseAdultPrice)} / vé
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label="Giảm số vé người lớn"
+                          className="sr-btn sr-btn-secondary sr-btn-sm"
+                          disabled={adultsCount <= 1}
+                          onClick={() => {
+                            setPriceChangeConflict(null);
+                            setAdultsCount((a) => Math.max(1, a - 1));
+                          }}
+                        >
+                          <Minus size={13} aria-hidden="true" />
+                        </button>
+                        <span className="text-sm font-semibold sr-tabular w-4 text-center">{adultsCount}</span>
+                        <button
+                          type="button"
+                          aria-label="Tăng số vé người lớn"
+                          className="sr-btn sr-btn-secondary sr-btn-sm"
+                          disabled={totalGuests >= flashCap}
+                          onClick={() => {
+                            setPriceChangeConflict(null);
+                            setAdultsCount((a) => (a + childrenCount < flashCap ? a + 1 : a));
+                          }}
+                        >
+                          <Plus size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-[var(--sr-border)] pt-2.5 flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        <span className="text-xs font-medium">Vé trẻ em</span>
+                        <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
+                          70% giá gốc · {money(childUnitPrice)} / vé
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label="Giảm số vé trẻ em"
+                          className="sr-btn sr-btn-secondary sr-btn-sm"
+                          disabled={childrenCount <= 0}
+                          onClick={() => {
+                            setPriceChangeConflict(null);
+                            setChildrenCount((c) => Math.max(0, c - 1));
+                          }}
+                        >
+                          <Minus size={13} aria-hidden="true" />
+                        </button>
+                        <span className="text-sm font-semibold sr-tabular w-4 text-center">{childrenCount}</span>
+                        <button
+                          type="button"
+                          aria-label="Tăng số vé trẻ em"
+                          className="sr-btn sr-btn-secondary sr-btn-sm"
+                          disabled={totalGuests >= flashCap}
+                          onClick={() => {
+                            setPriceChangeConflict(null);
+                            setChildrenCount((c) => (adultsCount + c < flashCap ? c + 1 : c));
+                          }}
+                        >
+                          <Plus size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
               {selected?.campaign_item_id && selected?.max_tickets_per_customer && (
                 <span className="text-[11px] text-[var(--sr-text-muted)]">
                   Tối đa {selected.max_tickets_per_customer} vé Flash Sale/khách
@@ -1693,8 +1763,22 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                   ))}
                 </div>
               )}
+              {!selected.campaign_item_id && childrenCount > 0 && (
+                <>
+                  <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
+                    <span>Người lớn ({adultsCount} × {money(baseAdultPrice)})</span>
+                    <span className="sr-tabular">{money(adultsSubtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
+                    <span>Trẻ em ({childrenCount} × {money(childUnitPrice)})</span>
+                    <span className="sr-tabular">{money(childrenSubtotal)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
-                <span>Tạm tính ({people} khách)</span>
+                <span>
+                  Tạm tính ({adultsCount} người lớn{childrenCount > 0 ? `, ${childrenCount} trẻ em` : ""})
+                </span>
                 <span className="sr-tabular">{money(subtotal)}</span>
               </div>
               {voucherDiscount > 0 && (

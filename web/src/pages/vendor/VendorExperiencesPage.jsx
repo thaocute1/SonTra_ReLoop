@@ -7,6 +7,7 @@ import {
   Clock,
   Compass,
   Eye,
+  ImagePlus,
   Layers,
   MapPin,
   PauseCircle,
@@ -14,6 +15,7 @@ import {
   PlayCircle,
   Plus,
   Search,
+  Upload,
   X,
   Zap,
 } from "lucide-react";
@@ -23,6 +25,7 @@ import flashSaleService from "../../services/flashSaleService";
 import { realtimeBus } from "../../lib/realtimeBus";
 import { api } from "../../lib/axios";
 import { extractErrorMessage } from "../../utils/apiError";
+import { uploadImageToSupabase, validateImageFile } from "../../utils/imageUpload";
 import { PageHeader, SaasSelect } from "../../components/ui/SaasPrimitives";
 import { VENDOR_LABELS } from "../../constants/labels";
 
@@ -128,6 +131,8 @@ export const VendorExperiencesPage = () => {
   const [isLoadingFlashContext, setIsLoadingFlashContext] = useState(false);
   const [flashError, setFlashError] = useState("");
   const [flashLoginRequired, setFlashLoginRequired] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverUploadError, setCoverUploadError] = useState("");
 
   const [newTourForm, setNewTourForm] = useState({
     title: "",
@@ -275,6 +280,43 @@ export const VendorExperiencesPage = () => {
       showToast("Đã cập nhật hướng dẫn viên cho chuyến đi.");
     } catch (error) {
       showToast(error.response?.data?.message || "Không thể cập nhật hướng dẫn viên.");
+    }
+  };
+
+  const handleCoverImageChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setCoverUploadError(validationError);
+      return;
+    }
+
+    setUploadingCover(true);
+    setCoverUploadError("");
+    try {
+      let uploadedUrl = await uploadImageToSupabase(file, "tours");
+      if (!uploadedUrl) {
+        const formData = new FormData();
+        formData.append("image", file);
+        const res = await api.post("/vendors/tours/upload-image/", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        uploadedUrl = res.data?.data?.url || res.data?.url || "";
+      }
+      if (!uploadedUrl) {
+        throw new Error("Không nhận được đường dẫn ảnh sau khi tải lên.");
+      }
+      setNewTourForm((prev) => ({ ...prev, cover_image_url: uploadedUrl }));
+      showToast("Đã tải ảnh bìa trải nghiệm lên thành công.");
+    } catch (err) {
+      setCoverUploadError(
+        extractErrorMessage(err, "Không thể tải ảnh lên. Vui lòng thử lại.")
+      );
+    } finally {
+      setUploadingCover(false);
     }
   };
 
@@ -907,7 +949,7 @@ export const VendorExperiencesPage = () => {
               </button>
             </header>
 
-            <div className={wizardStep === 1 ? "p-5 flex flex-col gap-4" : "flex-1 overflow-y-auto p-5 flex flex-col gap-4"}>
+            <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
               {wizardStep === 1 && (
                 <>
                   <div className="sr-field">
@@ -980,6 +1022,56 @@ export const VendorExperiencesPage = () => {
                       onChange={(e) => setNewTourForm({ ...newTourForm, description: e.target.value })}
                       placeholder="Mô tả lộ trình, điểm nổi bật sinh thái và lưu ý an toàn..."
                     />
+                  </div>
+                  <div className="sr-field">
+                    <span className="sr-field-label">Ảnh bìa trải nghiệm</span>
+                    <div className="flex flex-col sm:flex-row gap-3 items-start rounded-xl border border-[var(--sr-border)] bg-[var(--sr-bg-page)] p-3">
+                      <div className="w-full sm:w-40 h-24 rounded-lg overflow-hidden border border-[var(--sr-border)] bg-[var(--sr-bg-surface)] shrink-0 flex items-center justify-center">
+                        {newTourForm.cover_image_url ? (
+                          <img
+                            src={newTourForm.cover_image_url}
+                            alt="Xem trước ảnh bìa"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ImagePlus size={20} className="text-[var(--sr-text-muted)]" />
+                        )}
+                      </div>
+                      <div className="flex-1 w-full flex flex-col gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="sr-btn sr-btn-secondary sr-btn-sm cursor-pointer">
+                            <Upload size={14} aria-hidden="true" />
+                            <span>{uploadingCover ? "Đang tải ảnh..." : "Tải ảnh lên"}</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              disabled={uploadingCover}
+                              onChange={handleCoverImageChange}
+                              className="sr-only"
+                            />
+                          </label>
+                          <span className="text-[11px] text-[var(--sr-text-muted)]">
+                            JPG, PNG, WebP (tối đa 8 MB)
+                          </span>
+                        </div>
+                        <input
+                          id="exp-cover-url"
+                          className="sr-input text-xs"
+                          type="url"
+                          value={newTourForm.cover_image_url}
+                          onChange={(e) => {
+                            setCoverUploadError("");
+                            setNewTourForm({ ...newTourForm, cover_image_url: e.target.value });
+                          }}
+                          placeholder="Hoặc dán URL ảnh bìa (https://...)"
+                        />
+                        {coverUploadError && (
+                          <p className="text-xs text-[var(--sr-urgent-ink)] m-0" role="alert">
+                            {coverUploadError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </>
               )}
@@ -1081,6 +1173,7 @@ export const VendorExperiencesPage = () => {
                 <button
                   key="wizard-next-btn"
                   type="button"
+                  disabled={uploadingCover}
                   onClick={(e) => {
                     e.preventDefault();
                     setWizardStep((s) => s + 1);

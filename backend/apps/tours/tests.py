@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .services.tour_service import TourService
-from .views.tour_views import TourBookingCreateView, VendorTourListView
+from .views.tour_views import TourBookingCreateView, VendorTourImageUploadView, VendorTourListView
 
 
 class BookingTests(SimpleTestCase):
@@ -88,6 +88,37 @@ class BookingTests(SimpleTestCase):
         self.assertEqual(result['payment_status'], 'pending')
         self.assertEqual(result['status'], 'waiting_payment')
         self.assertEqual(schedule.booked_count, 1)
+
+    def test_service_prices_child_tickets_at_70_percent_and_persists_guest_counts(self):
+        schedule = self._make_schedule(price=450000)
+        data = {**self.data, 'adults_count': 1, 'children_count': 2}
+        result, _, orders, _, _ = self._book_with_mocks(data, schedule)
+        expected_total = 450000 + int(2 * 450000 * 0.7)
+        self.assertEqual(result['adults_count'], 1)
+        self.assertEqual(result['children_count'], 2)
+        self.assertEqual(result['total_price'], expected_total)
+        self.assertEqual(schedule.booked_count, 3)
+        shipping = orders.objects.create.call_args.kwargs['shipping_address']
+        self.assertEqual(shipping['adults_count'], 1)
+        self.assertEqual(shipping['children_count'], 2)
+
+    def test_vendor_tour_image_upload_saves_file_and_returns_url(self):
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        vendor_user = SimpleNamespace(id=99, is_authenticated=True, is_active=True, role='vendor_admin')
+        image_file = SimpleUploadedFile('cover.png', b'\x89PNG\r\n\x1a\nfake-bytes', content_type='image/png')
+        request = APIRequestFactory().post('/api/v1/vendors/tours/upload-image/', {'image': image_file}, format='multipart')
+        force_authenticate(request, user=vendor_user)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with override_settings(MEDIA_ROOT=tmp_dir, MEDIA_URL='/media/'):
+                response = VendorTourImageUploadView.as_view()(request)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['status'], 'success')
+        self.assertIn('/media/tours/tour_', response.data['data']['url'])
 
     def test_single_ticket_uses_booking_contact_when_no_participant_provided(self):
         self._book_with_mocks(self.data, self._make_schedule())

@@ -1,5 +1,11 @@
+import logging
+import os
+import uuid
+from pathlib import Path
 from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import DatabaseError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
@@ -149,6 +155,68 @@ class VendorTourListView(APIView):
             "status": "success",
             "message": f"Tạo trải nghiệm '{new_tour['title']}' thành công! Đã gửi BQL phê duyệt.",
             "data": new_tour
+        }, status=status.HTTP_201_CREATED)
+
+
+class VendorTourImageUploadView(APIView):
+    """
+    POST /api/v1/vendors/tours/upload-image/
+    Tải ảnh bìa trải nghiệm lên MEDIA_ROOT/tours và trả về URL công khai.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    MAX_BYTES = 8 * 1024 * 1024
+    ALLOWED_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+
+    def post(self, request):
+        role = getattr(request.user, 'role', '')
+        if role not in ('vendor_admin', 'system_admin', 'staff'):
+            return Response(
+                {'status': 'error', 'message': 'Bạn không có quyền tải ảnh trải nghiệm.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        uploaded = request.FILES.get('image') or request.FILES.get('file')
+        if not uploaded:
+            return Response(
+                {'status': 'error', 'message': 'Vui lòng chọn tệp ảnh để tải lên.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        content_type = str(getattr(uploaded, 'content_type', '') or '').lower()
+        ext = os.path.splitext(uploaded.name or '')[1].lower()
+        if not content_type.startswith('image/') and ext not in self.ALLOWED_EXTENSIONS:
+            return Response(
+                {'status': 'error', 'message': 'Chỉ hỗ trợ tệp ảnh (JPG, PNG, WebP, GIF).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if ext not in self.ALLOWED_EXTENSIONS:
+            ext = '.jpg'
+
+        if getattr(uploaded, 'size', 0) > self.MAX_BYTES:
+            return Response(
+                {'status': 'error', 'message': 'Ảnh không được vượt quá 8 MB.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        media_root = Path(settings.MEDIA_ROOT) / 'tours'
+        media_root.mkdir(parents=True, exist_ok=True)
+        filename = f"tour_{uuid.uuid4().hex[:16]}{ext}"
+        storage = FileSystemStorage(
+            location=str(media_root),
+            base_url=f"{settings.MEDIA_URL.rstrip('/')}/tours/",
+        )
+        saved_name = storage.save(filename, uploaded)
+        relative_url = storage.url(saved_name)
+        absolute_url = request.build_absolute_uri(relative_url)
+
+        return Response({
+            'status': 'success',
+            'data': {
+                'url': absolute_url,
+                'path': relative_url,
+                'filename': saved_name,
+            },
         }, status=status.HTTP_201_CREATED)
 
 

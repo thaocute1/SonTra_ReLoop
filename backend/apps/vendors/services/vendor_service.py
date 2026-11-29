@@ -342,6 +342,10 @@ class VendorService:
             notes = ov.order.shipping_address.get('special_notes') if isinstance(ov.order.shipping_address, dict) else ""
 
             qty = first_item.quantity if first_item else 2
+            shipping_info = ov.order.shipping_address if isinstance(ov.order.shipping_address, dict) else {}
+            adults_cnt = int(shipping_info.get('adults_count', qty) or 0)
+            children_cnt = int(shipping_info.get('children_count', 0) or 0)
+            guests_text = f"{adults_cnt} người lớn{f', {children_cnt} trẻ em' if children_cnt > 0 else ''}"
 
             results.append({
                 'id': str(ov.id),
@@ -356,9 +360,9 @@ class VendorService:
                 'booking_date': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
                 'booking_date_formatted': ov.scheduled_date.strftime('%d/%m/%Y') if ov.scheduled_date else ov.created_at.strftime('%d/%m/%Y'),
                 'time_slot': '06:00 - 10:30',
-                'adults_count': qty,
-                'children_count': 0,
-                'guests_label': f"{qty} người lớn",
+                'adults_count': adults_cnt,
+                'children_count': children_cnt,
+                'guests_label': guests_text,
                 'total_price': int(ov.subtotal),
                 'total_price_formatted': f"{int(ov.subtotal):,} đ".replace(',', '.'),
                 'status': ov.status,

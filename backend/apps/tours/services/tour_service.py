@@ -1407,12 +1407,52 @@ class TourService:
             raise ValueError('Vui lòng đăng nhập lại để đặt tour.')
 
         tour_id = booking_data.get('tour_id')
-        schedule_id = booking_data.get('schedule_id')
-        adults = int(booking_data.get('adults_count', 1))
-        children = int(booking_data.get('children_count', 0))
-        total_guests = adults + children
-        if adults < 1 or children < 0 or total_guests < 1:
-            raise ValueError('Số lượng khách đặt tour không hợp lệ.')
+        raw_schedule_items = booking_data.get('schedule_items')
+        normalized_items = []
+        if raw_schedule_items:
+            seen_sids = set()
+            for raw_item in raw_schedule_items:
+                sid_val = raw_item.get('schedule_id')
+                if not sid_val or not str(sid_val).isdigit():
+                    raise ValueError('Lịch khởi hành không hợp lệ.')
+                sid = int(sid_val)
+                if sid in seen_sids:
+                    raise ValueError('Không thể chọn trùng lặp cùng một chuyến khởi hành.')
+                seen_sids.add(sid)
+                item_adults = int(raw_item.get('adults_count', 1))
+                item_children = int(raw_item.get('children_count', 0))
+                if item_adults < 1 or item_children < 0 or (item_adults + item_children) < 1:
+                    raise ValueError('Số lượng khách đặt tour không hợp lệ.')
+                normalized_items.append({
+                    'schedule_id': sid,
+                    'adults_count': item_adults,
+                    'children_count': item_children,
+                })
+            schedule_ids = [item['schedule_id'] for item in normalized_items]
+        else:
+            raw_schedule_ids = booking_data.get('schedule_ids')
+            if raw_schedule_ids:
+                schedule_ids = list(dict.fromkeys(
+                    int(sid) for sid in raw_schedule_ids if str(sid).isdigit()
+                ))
+            else:
+                schedule_id = booking_data.get('schedule_id')
+                schedule_ids = [int(schedule_id)] if schedule_id and str(schedule_id).isdigit() else []
+            adults = int(booking_data.get('adults_count', 1))
+            children = int(booking_data.get('children_count', 0))
+            if adults < 1 or children < 0 or (adults + children) < 1:
+                raise ValueError('Số lượng khách đặt tour không hợp lệ.')
+            normalized_items = [
+                {'schedule_id': sid, 'adults_count': adults, 'children_count': children}
+                for sid in schedule_ids
+            ]
+
+        item_by_sid = {item['schedule_id']: item for item in normalized_items}
+        total_adults = sum(item['adults_count'] for item in normalized_items)
+        total_children = sum(item['children_count'] for item in normalized_items)
+        total_tickets = total_adults + total_children
+        adults = total_adults
+        children = total_children
         payment_method = booking_data.get('payment_method', 'payos')
         if payment_method not in ('payos', 'paypal', 'vnpay'):
             raise ValueError('Phương thức thanh toán không hợp lệ.')
@@ -1439,6 +1479,8 @@ class TourService:
             )
         if not tour_obj:
             raise ValueError('Không tìm thấy trải nghiệm trekking yêu cầu.')
+        if getattr(tour_obj, 'tour_type', None) == 'individual' and total_children > 0:
+            raise ValueError('Tour cá nhân không áp dụng vé trẻ em.')
 
         campaign_item_id = booking_data.get('campaign_item_id')
         # The order belongs to the authenticated customer; contact email can differ.
@@ -1446,24 +1488,32 @@ class TourService:
         now = timezone.now()
 
         with transaction.atomic():
-            # Khoá TourSchedules để chống overbooking (TOCTOU)
-            schedule_obj = None
-            if schedule_id and str(schedule_id).isdigit():
-                schedule_obj = (
-                    TourSchedules.objects.select_for_update()
-                    .filter(id=int(schedule_id), tour=tour_obj)
-                    .first()
-                )
-            if not schedule_obj:
+            # Khoá TourSchedules theo thứ tự id để chống overbooking (TOCTOU) & deadlock
+            schedule_objs = []
+            if schedule_ids:
+                locked_map = {
+                    s.id: s
+                    for s in TourSchedules.objects.select_for_update()
+                    .filter(id__in=schedule_ids, tour=tour_obj)
+                    .order_by('id')
+                }
+                if len(locked_map) == len(schedule_ids):
+                    schedule_objs = [locked_map[sid] for sid in schedule_ids]
+            if not schedule_objs:
                 raise ValueError('Không tìm thấy lịch khởi hành đã chọn cho tour này.')
-            if schedule_obj.status not in BOOKABLE_SCHEDULE_STATUSES:
-                raise ValueError('Lịch khởi hành này hiện không còn mở nhận đặt chỗ.')
-            cls._validate_departure_time(schedule_obj.departure_date, schedule_obj.start_time)
-            if schedule_obj.remaining_slots < total_guests:
-                raise ValueError(
-                    f"Chuyến khởi hành chỉ còn {schedule_obj.remaining_slots} chỗ trống, "
-                    f"không đủ cho đoàn {total_guests} khách!"
-                )
+            for sch in schedule_objs:
+                if sch.status not in BOOKABLE_SCHEDULE_STATUSES:
+                    raise ValueError('Lịch khởi hành này hiện không còn mở nhận đặt chỗ.')
+                cls._validate_departure_time(sch.departure_date, sch.start_time)
+                sch_guests = item_by_sid[sch.id]['adults_count'] + item_by_sid[sch.id]['children_count']
+                if sch.remaining_slots < sch_guests:
+                    dep_label = f"{sch.departure_date.strftime('%d/%m/%Y')} {str(sch.start_time)[:5]}"
+                    raise ValueError(
+                        f"Chuyến khởi hành ({dep_label}) chỉ còn {sch.remaining_slots} chỗ trống, "
+                        f"không đủ cho đoàn {sch_guests} khách!"
+                    )
+            schedule_obj = schedule_objs[0]
+            num_schedules = len(schedule_objs)
 
             # Khoá và kiểm tra lại Flash Sale bên trong transaction nếu có
             campaign_item_obj = None
@@ -1510,14 +1560,14 @@ class TourService:
                         .get('total')
                     )
                     already_booked = int(raw_booked) if isinstance(raw_booked, (int, float)) else 0
-                    if already_booked + total_guests > max_per_customer:
+                    if already_booked + total_tickets > max_per_customer:
                         remaining_quota = max(0, max_per_customer - already_booked)
                         raise ValueError(
                             f'Mỗi khách hàng chỉ được đặt tối đa {max_per_customer} vé Flash Sale cho tour này '
                             f'(bạn đã đặt {already_booked} vé, còn đặt được tối đa {remaining_quota} vé).'
                         )
 
-                quote = calculate_tiered_quote(campaign_item_obj, adults, children)
+                quote = calculate_tiered_quote(campaign_item_obj, total_adults, total_children)
                 expected_total = booking_data.get('expected_total_price')
                 expected_unit = booking_data.get('expected_unit_price')
                 price_mismatch = False
@@ -1529,7 +1579,7 @@ class TourService:
                 if price_mismatch:
                     formatted_total = f"{quote['grand_total']:,}".replace(',', '.')
                     raise FlashSalePriceChangedError(
-                        f"Suất ở mức giá cũ vừa có người đặt. Tổng giá mới cho {total_guests} khách là {formatted_total} đ.",
+                        f"Suất ở mức giá cũ vừa có người đặt. Tổng giá mới cho {total_tickets} vé là {formatted_total} đ.",
                         payload={
                             'new_total_price': quote['grand_total'],
                             'new_unit_price': quote['effective_unit_price'],
@@ -1542,7 +1592,7 @@ class TourService:
                         },
                     )
 
-                campaign_item_obj.sold_quantity = F('sold_quantity') + total_guests
+                campaign_item_obj.sold_quantity = F('sold_quantity') + total_tickets
                 campaign_item_obj.save(update_fields=['sold_quantity', 'updated_at'])
                 campaign_item_obj.refresh_from_db()
                 from apps.flash_sales.services.realtime_stream import publish_flash_sale_event
@@ -1566,11 +1616,27 @@ class TourService:
                 unit_price = quote['effective_unit_price']
                 grand_total = quote['grand_total']
                 flash_breakdown = quote['breakdown']
+                schedule_subtotals = []
+                remaining_flash = grand_total
+                for idx, sch in enumerate(schedule_objs):
+                    if idx == num_schedules - 1:
+                        schedule_subtotals.append(remaining_flash)
+                    else:
+                        sch_guests = item_by_sid[sch.id]['adults_count'] + item_by_sid[sch.id]['children_count']
+                        share = int(round(grand_total * sch_guests / max(1, total_tickets)))
+                        share = min(share, remaining_flash)
+                        schedule_subtotals.append(share)
+                        remaining_flash -= share
             else:
+                schedule_subtotals = []
+                for sch in schedule_objs:
+                    sch_unit = int(sch.price if sch.price is not None else tour_obj.price)
+                    sch_item = item_by_sid[sch.id]
+                    schedule_subtotals.append(
+                        sch_item['adults_count'] * sch_unit + int(sch_item['children_count'] * sch_unit * 0.7)
+                    )
                 unit_price = int(schedule_obj.price if schedule_obj.price is not None else tour_obj.price)
-                adults_total = adults * unit_price
-                children_total = int(children * unit_price * 0.7)
-                grand_total = adults_total + children_total
+                grand_total = sum(schedule_subtotals)
 
             subtotal_before_discount = grand_total
             voucher_code = (booking_data.get('voucher_code') or '').strip()
@@ -1596,6 +1662,19 @@ class TourService:
                 if not applied_user_voucher:
                     raise ValueError('Mã voucher không hợp lệ hoặc đã được sử dụng.')
                 v_obj = applied_user_voucher.voucher
+                if not getattr(v_obj, 'is_active', True) or getattr(v_obj, 'deleted_at', None) is not None:
+                    raise ValueError('Voucher này hiện không còn hiệu lực.')
+                if getattr(v_obj, 'effective_from', None) and now < v_obj.effective_from:
+                    raise ValueError('Voucher chưa đến thời gian áp dụng.')
+                if getattr(v_obj, 'effective_to', None) and now > v_obj.effective_to:
+                    raise ValueError('Voucher đã hết hạn sử dụng.')
+                if getattr(v_obj, 'applicable_tour_id', None) and v_obj.applicable_tour_id != tour_obj.id:
+                    raise ValueError('Voucher không áp dụng cho tour này.')
+                if getattr(v_obj, 'vendor_id', None) and getattr(tour_obj, 'vendor_id', None) != v_obj.vendor_id:
+                    raise ValueError('Voucher không áp dụng cho nhà cung cấp này.')
+                min_order = getattr(v_obj, 'min_order_value', None)
+                if min_order is not None and Decimal(str(min_order)) > 0 and Decimal(str(subtotal_before_discount)) < Decimal(str(min_order)):
+                    raise ValueError(f'Đơn đặt chưa đạt giá trị tối thiểu {int(Decimal(str(min_order))):,} đ để dùng voucher này.'.replace(',', '.'))
                 if getattr(v_obj, 'discount_percent', None):
                     voucher_discount = int(round(subtotal_before_discount * int(v_obj.discount_percent) / 100))
                 elif getattr(v_obj, 'discount_amount', None):
@@ -1618,13 +1697,15 @@ class TourService:
 
             esg_fund_contribution = int(grand_total * 0.10)
             vendor_payout = grand_total - esg_fund_contribution
-            dep_date = schedule_obj.departure_date if schedule_obj else (timezone.now().date() + datetime.timedelta(days=2))
+            dep_date = min(s.departure_date for s in schedule_objs) if schedule_objs else (timezone.now().date() + datetime.timedelta(days=2))
 
-            # Cập nhật số chỗ trong TourSchedules trên bản ghi đã khoá
-            schedule_obj.booked_count += total_guests
-            if schedule_obj.booked_count >= schedule_obj.max_capacity:
-                schedule_obj.status = 'full'
-            schedule_obj.save(update_fields=['booked_count', 'status', 'updated_at'])
+            # Cập nhật số chỗ trong TourSchedules trên các bản ghi đã khoá
+            for sch in schedule_objs:
+                sch_guests = item_by_sid[sch.id]['adults_count'] + item_by_sid[sch.id]['children_count']
+                sch.booked_count += sch_guests
+                if sch.booked_count >= sch.max_capacity:
+                    sch.status = 'full'
+                sch.save(update_fields=['booked_count', 'status', 'updated_at'])
 
             # Tạo Order (Khởi tạo trạng thái pending cho thanh toán trực tuyến PayOS)
             rand_code = random.randint(100000, 999999)
@@ -1643,8 +1724,9 @@ class TourService:
                     'customer_email': customer_email,
                     'pickup_location': booking_data.get('pickup_location', 'Đà Nẵng'),
                     'special_notes': booking_data.get('special_notes', ''),
-                    'adults_count': adults,
-                    'children_count': children,
+                    'adults_count': total_adults,
+                    'children_count': total_children,
+                    **({'schedule_ids': schedule_ids, 'schedule_items': normalized_items} if num_schedules > 1 or raw_schedule_items else {}),
                     **({'flash_sale_breakdown': flash_breakdown} if flash_breakdown else {}),
                     **({'voucher_code': voucher_code, 'voucher_discount': voucher_discount} if voucher_discount else {}),
                     **({'points_discount': points_discount} if points_discount else {}),
@@ -1679,42 +1761,85 @@ class TourService:
                     order_vendor=order_vendor,
                 )
 
-            # Tạo OrderItems
-            order_item = OrderItems.objects.create(
-                order_vendor=order_vendor,
-                item_type='tour',
-                tour_id=tour_obj.id,
-                campaign_item=campaign_item_obj,
-                tour_schedule=schedule_obj,
-                quantity=total_guests,
-                unit_price=Decimal(unit_price),
-                price_at_sale_time=Decimal(grand_total)
-            )
+            # Tạo OrderItems & TourParticipants cho từng chuyến khởi hành đã chọn
+            raw_guest_details = booking_data.get('participants')
 
-            guest_details = booking_data.get('participants')
-            if not guest_details:
-                guest_details = (
-                    [{'full_name': customer_name, 'phone': customer_phone}]
-                    if total_guests == 1 else [{} for _ in range(total_guests)]
+            item_allocations = []
+            if num_schedules == 1:
+                item_allocations = [grand_total]
+            else:
+                # Phân bổ tổng tiền sau giảm giá theo tỷ lệ từng chuyến để sum == grand_total
+                remaining_grand = grand_total
+                sub_sum = max(1, subtotal_before_discount)
+                for idx, sch_sub in enumerate(schedule_subtotals):
+                    if idx == num_schedules - 1:
+                        item_allocations.append(remaining_grand)
+                    else:
+                        share = int(round(grand_total * sch_sub / sub_sum))
+                        share = min(share, remaining_grand)
+                        item_allocations.append(share)
+                        remaining_grand -= share
+
+            participant_offset = 0
+            for idx, sch in enumerate(schedule_objs):
+                sch_item = item_by_sid[sch.id]
+                sch_guests_count = sch_item['adults_count'] + sch_item['children_count']
+                sch_unit_price = (
+                    unit_price
+                    if campaign_item_obj
+                    else int(sch.price if sch.price is not None else tour_obj.price)
                 )
-            TourParticipants.objects.bulk_create([
-                TourParticipants(
-                    tour_schedule=schedule_obj,
-                    order_item=order_item,
-                    participant_no=index,
-                    full_name=guest.get('full_name'),
-                    phone=guest.get('phone'),
-                    emergency_contact_name=guest.get('emergency_contact_name'),
-                    emergency_contact_phone=guest.get('emergency_contact_phone'),
-                    special_notes=guest.get('special_notes'),
+                order_item = OrderItems.objects.create(
+                    order_vendor=order_vendor,
+                    item_type='tour',
+                    tour_id=tour_obj.id,
+                    campaign_item=campaign_item_obj,
+                    tour_schedule=sch,
+                    quantity=sch_guests_count,
+                    unit_price=Decimal(sch_unit_price),
+                    price_at_sale_time=Decimal(item_allocations[idx]),
                 )
-                for index, guest in enumerate(guest_details, start=1)
-            ])
+                if raw_guest_details and len(raw_guest_details) == total_tickets:
+                    sch_guests = raw_guest_details[participant_offset:participant_offset + sch_guests_count]
+                    participant_offset += sch_guests_count
+                elif raw_guest_details and len(raw_guest_details) == sch_guests_count:
+                    sch_guests = raw_guest_details
+                elif not raw_guest_details:
+                    sch_guests = (
+                        [{'full_name': customer_name, 'phone': customer_phone}]
+                        if sch_guests_count == 1 else [{} for _ in range(sch_guests_count)]
+                    )
+                else:
+                    sch_guests = [{} for _ in range(sch_guests_count)]
+                TourParticipants.objects.bulk_create([
+                    TourParticipants(
+                        tour_schedule=sch,
+                        order_item=order_item,
+                        participant_no=index,
+                        full_name=guest.get('full_name'),
+                        phone=guest.get('phone'),
+                        emergency_contact_name=guest.get('emergency_contact_name'),
+                        emergency_contact_phone=guest.get('emergency_contact_phone'),
+                        special_notes=guest.get('special_notes'),
+                    )
+                    for index, guest in enumerate(sch_guests, start=1)
+                ])
 
             # LedgerEntries chỉ được ghi nhận khi đơn hàng thanh toán thành công (confirm_order_payment).
 
-        departure_date_str = dep_date.strftime('%d/%m/%Y')
-        time_slot = f"{str(schedule_obj.start_time)[:5]} - {str(schedule_obj.end_time)[:5]}" if schedule_obj else "06:00 - 10:30"
+        if num_schedules > 1:
+            departure_date_str = f"{num_schedules} chuyến (" + ", ".join(
+                s.departure_date.strftime('%d/%m') for s in schedule_objs
+            ) + ")"
+            time_slot = ", ".join(
+                f"{s.departure_date.strftime('%d/%m')} {str(s.start_time)[:5]}"
+                for s in schedule_objs
+            )
+            guests_label = f"{total_adults} người lớn{f', {total_children} trẻ em' if total_children > 0 else ''} ({num_schedules} chuyến)"
+        else:
+            departure_date_str = dep_date.strftime('%d/%m/%Y')
+            time_slot = f"{str(schedule_obj.start_time)[:5]} - {str(schedule_obj.end_time)[:5]}" if schedule_obj else "06:00 - 10:30"
+            guests_label = f"{total_adults} người lớn{f', {total_children} trẻ em' if total_children > 0 else ''}"
 
         # Tự động tạo liên kết thanh toán VietQR qua PayOS
         payos_data = None
@@ -1766,12 +1891,24 @@ class TourService:
             'experience_name': tour_obj.title,
             'tour_id': tour_obj.id,
             'schedule_id': str(schedule_obj.id) if schedule_obj else 'SCH-DEFAULT',
+            'schedule_ids': [str(s.id) for s in schedule_objs],
+            'schedules': [
+                {
+                    'id': str(s.id),
+                    'departure_date': s.departure_date.strftime('%Y-%m-%d'),
+                    'formatted_date': s.departure_date.strftime('%d/%m/%Y'),
+                    'time_slot': f"{str(s.start_time)[:5]} - {str(s.end_time)[:5]}",
+                    'adults_count': item_by_sid[s.id]['adults_count'],
+                    'children_count': item_by_sid[s.id]['children_count'],
+                }
+                for s in schedule_objs
+            ],
             'booking_date': departure_date_str,
             'departure_date_raw': dep_date.strftime('%Y-%m-%d'),
             'time_slot': time_slot,
             'adults_count': adults,
             'children_count': children,
-            'guests_label': f"{adults} người lớn{f', {children} trẻ em' if children > 0 else ''}",
+            'guests_label': guests_label,
             'total_price': grand_total,
             'total_price_formatted': f"{grand_total:,} đ".replace(',', '.'),
             'esg_fund_contribution': esg_fund_contribution,

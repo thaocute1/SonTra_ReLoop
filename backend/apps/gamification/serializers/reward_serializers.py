@@ -131,6 +131,15 @@ class UserVoucherSerializer(serializers.ModelSerializer):
     points_spent = serializers.IntegerField(source='voucher.points_required', read_only=True)
     discount_percent = serializers.IntegerField(source='voucher.discount_percent', read_only=True)
     discount_amount = serializers.DecimalField(source='voucher.discount_amount', max_digits=12, decimal_places=2, read_only=True)
+    min_order_value = serializers.SerializerMethodField()
+    applicable_tour_id = serializers.IntegerField(source='voucher.applicable_tour_id', read_only=True, allow_null=True)
+    applicable_tour_title = serializers.SerializerMethodField()
+    vendor_id = serializers.IntegerField(source='voucher.vendor_id', read_only=True, allow_null=True)
+    effective_from = serializers.DateTimeField(source='voucher.effective_from', read_only=True)
+    effective_to = serializers.DateTimeField(source='voucher.effective_to', read_only=True)
+    is_active = serializers.BooleanField(source='voucher.is_active', read_only=True)
+    reward_type = serializers.CharField(source='voucher.reward_type', read_only=True)
+    terms = serializers.CharField(source='voucher.terms', read_only=True, allow_null=True)
     vendor_name = serializers.SerializerMethodField()
     type = serializers.SerializerMethodField()
     discount_badge = serializers.SerializerMethodField()
@@ -149,15 +158,32 @@ class UserVoucherSerializer(serializers.ModelSerializer):
             'status',
             'acquired_at',
             'expires_at',
+            'effective_from',
+            'effective_to',
+            'is_active',
             'points_spent',
             'discount_percent',
             'discount_amount',
+            'min_order_value',
+            'applicable_tour_id',
+            'applicable_tour_title',
+            'vendor_id',
             'vendor_name',
+            'reward_type',
+            'terms',
             'type',
             'discount_badge',
             'pickup_location',
             'image'
         ]
+
+    def get_min_order_value(self, obj):
+        val = getattr(obj.voucher, 'min_order_value', None)
+        return float(val) if val is not None else None
+
+    def get_applicable_tour_title(self, obj):
+        tour = getattr(obj.voucher, 'applicable_tour', None)
+        return tour.title if tour else None
 
     def get_vendor_name(self, obj):
         if obj.voucher.vendor and hasattr(obj.voucher.vendor, 'brand_name'):

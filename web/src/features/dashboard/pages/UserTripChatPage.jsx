@@ -26,6 +26,32 @@ const normalizeDateParam = (raw) => {
   return trimmed;
 };
 
+const formatTripDate = (trip, detail = null) => {
+  const formatted =
+    detail?.date_formatted ||
+    trip?.date_formatted ||
+    trip?.scheduled_date_formatted;
+  if (formatted) return formatted;
+  const raw = trip?.scheduled_date || "";
+  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return ymd ? `${ymd[3]}/${ymd[2]}/${ymd[1]}` : raw;
+};
+
+const formatTripCode = (trip) => {
+  if (!trip?.tour_id) return "";
+  const tourPart = String(trip.tour_id).padStart(2, "0");
+  const raw = trip?.scheduled_date || "";
+  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const datePart = ymd ? `${ymd[3]}${ymd[2]}` : "";
+  return datePart ? `#ST${tourPart}-${datePart}` : `#ST${tourPart}`;
+};
+
+const formatTripRoomTitle = (trip, detail = null) => {
+  if (!trip) return "Phòng chat chuyến đi";
+  const dateLabel = formatTripDate(trip, detail);
+  return dateLabel ? `${trip.tour_title} · ${dateLabel}` : trip.tour_title;
+};
+
 function GuideProfileCard({ guide, fallbackName, fallbackPhone }) {
   const name = guide?.name || fallbackName || "Đang phân công HDV";
   const initials = name
@@ -307,9 +333,24 @@ export const UserTripChatPage = () => {
     }
   };
 
-  const filteredTrips = trips.filter((t) =>
-    (t.tour_title || "").toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredTrips = trips.filter((t) => {
+    const keyword = searchTerm.trim().toLowerCase();
+    if (!keyword) return true;
+    return [
+      t.tour_title,
+      formatTripDate(t),
+      t.scheduled_date,
+      formatTripCode(t),
+    ].some((field) => (field || "").toLowerCase().includes(keyword));
+  });
+
+  const selectedTripCode = selectedTrip ? formatTripCode(selectedTrip) : "";
+  const selectedMemberCount = selectedTrip
+    ? Number(tripDetail?.total_members ?? selectedTrip?.participants_count ?? selectedTrip?.total_guests ?? 0)
+    : 0;
+  const selectedGuideName = selectedTrip
+    ? tripDetail?.guide?.name || selectedTrip?.guide_name || ""
+    : "";
 
   return (
     <div className="sr-chat-shell">
@@ -351,6 +392,8 @@ export const UserTripChatPage = () => {
               const isSelected =
                 selectedTrip?.tour_id === trip.tour_id &&
                 selectedTrip?.scheduled_date === trip.scheduled_date;
+              const tripCode = formatTripCode(trip);
+              const memberCount = Number(trip.participants_count ?? trip.total_guests ?? 0);
               return (
                 <button
                   key={`${trip.tour_id}-${trip.scheduled_date}`}
@@ -362,9 +405,11 @@ export const UserTripChatPage = () => {
                       : "bg-transparent text-[var(--sr-text-secondary)] hover:bg-[var(--sr-bg-hover)]"
                   }`}
                 >
-                  <span className="text-xs truncate w-full">{trip.tour_title}</span>
-                  <span className="text-[var(--text-xs)] text-[var(--sr-text-muted)] sr-tabular">
-                    {trip.scheduled_date}
+                  <span className="text-xs truncate w-full">{formatTripRoomTitle(trip)}</span>
+                  <span className="text-[var(--text-xs)] text-[var(--sr-text-muted)] sr-tabular truncate w-full">
+                    {[tripCode, memberCount > 0 ? `${memberCount} thành viên` : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </button>
               );
@@ -378,11 +423,21 @@ export const UserTripChatPage = () => {
         <header className="px-6 h-14 flex items-center justify-between border-b border-[var(--sr-border)]">
           <div className="min-w-0">
             <h1 className="text-sm font-semibold text-[var(--sr-text-primary)] m-0 truncate">
-              {selectedTrip ? selectedTrip.tour_title : "Cộng đồng Sơn Trà ReLoop"}
-            </h1>
-            <p className="text-xs text-[var(--sr-text-muted)] m-0">
               {selectedTrip
-                ? `Khởi hành ${selectedTrip.scheduled_date} · Kênh trao đổi cùng hướng dẫn viên`
+                ? formatTripRoomTitle(selectedTrip, tripDetail)
+                : "Phòng chat chuyến đi"}
+            </h1>
+            <p className="text-xs text-[var(--sr-text-muted)] m-0 truncate sr-tabular">
+              {selectedTrip
+                ? [
+                    selectedTripCode,
+                    selectedMemberCount > 0 ? `${selectedMemberCount} thành viên` : "",
+                    selectedGuideName
+                      ? `HDV: ${selectedGuideName}`
+                      : "Kênh trao đổi cùng hướng dẫn viên",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
                 : "Chọn một chuyến đi bên trái để xem tin nhắn đoàn"}
             </p>
           </div>
@@ -457,7 +512,7 @@ export const UserTripChatPage = () => {
               aria-label="Nhập tin nhắn"
               placeholder={
                 selectedTrip
-                  ? `Nhắn tin tới đoàn ${selectedTrip.tour_title}`
+                  ? `Nhắn tin tới đoàn ${formatTripRoomTitle(selectedTrip, tripDetail)}`
                   : "Chọn chuyến đi để bắt đầu trò chuyện"
               }
               value={inputMessage}

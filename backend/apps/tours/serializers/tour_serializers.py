@@ -195,9 +195,25 @@ class TourScheduleCreateSerializer(serializers.Serializer):
     campaign_item_id = serializers.IntegerField(required=False, allow_null=True)
 
 
+class TourBookingScheduleItemSerializer(serializers.Serializer):
+    schedule_id = serializers.IntegerField(min_value=1)
+    adults_count = serializers.IntegerField(min_value=1, default=1)
+    children_count = serializers.IntegerField(min_value=0, default=0)
+
+
 class TourBookingRequestSerializer(serializers.Serializer):
     tour_id = serializers.IntegerField(required=True)
-    schedule_id = serializers.IntegerField(required=True)
+    schedule_id = serializers.IntegerField(required=False, allow_null=True)
+    schedule_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=False,
+    )
+    schedule_items = serializers.ListField(
+        child=TourBookingScheduleItemSerializer(),
+        required=False,
+        allow_empty=False,
+    )
     adults_count = serializers.IntegerField(min_value=1, default=1)
     children_count = serializers.IntegerField(min_value=0, default=0)
     customer_name = serializers.CharField(max_length=255)
@@ -226,12 +242,47 @@ class TourBookingRequestSerializer(serializers.Serializer):
         return value.strip()
 
     def validate(self, attrs):
+        raw_schedule_items = attrs.get('schedule_items')
+        raw_schedule_ids = attrs.get('schedule_ids')
+        single_schedule_id = attrs.get('schedule_id')
+
+        if raw_schedule_items:
+            seen_ids = set()
+            schedule_ids = []
+            for item in raw_schedule_items:
+                sid = int(item['schedule_id'])
+                if sid in seen_ids:
+                    raise serializers.ValidationError({
+                        'schedule_items': 'Không thể chọn trùng lặp cùng một chuyến khởi hành.'
+                    })
+                seen_ids.add(sid)
+                schedule_ids.append(sid)
+            attrs['schedule_ids'] = schedule_ids
+            attrs['schedule_id'] = schedule_ids[0]
+            total_guests_all = sum(
+                int(item['adults_count']) + int(item.get('children_count', 0))
+                for item in raw_schedule_items
+            )
+            expected_per_schedule = total_guests_all
+        else:
+            if raw_schedule_ids:
+                schedule_ids = list(dict.fromkeys(int(sid) for sid in raw_schedule_ids))
+            elif single_schedule_id is not None:
+                schedule_ids = [int(single_schedule_id)]
+            else:
+                raise serializers.ValidationError({
+                    'schedule_id': 'Vui lòng chọn ít nhất một chuyến khởi hành.'
+                })
+            attrs['schedule_ids'] = schedule_ids
+            attrs['schedule_id'] = schedule_ids[0]
+            expected_per_schedule = attrs.get('adults_count', 1) + attrs.get('children_count', 0)
+            total_guests_all = expected_per_schedule * len(schedule_ids)
+
         participants = attrs.get('participants')
         if participants is not None:
-            expected = attrs.get('adults_count', 1) + attrs.get('children_count', 0)
-            if len(participants) != expected:
+            if len(participants) not in (expected_per_schedule, total_guests_all):
                 raise serializers.ValidationError({
-                    'participants': f'Cần cung cấp đúng {expected} người tham gia hoặc bỏ trường này.'
+                    'participants': f'Cần cung cấp đúng {total_guests_all} người tham gia hoặc bỏ trường này.'
                 })
             allowed = {
                 'full_name', 'phone', 'emergency_contact_name',

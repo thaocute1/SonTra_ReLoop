@@ -248,9 +248,11 @@ export const VendorBookingsPage = () => {
   const selectedExp =
     experiences.find((e) => String(e.id) === String(newOrder.experience_id)) ||
     experiences[0];
+  const isIndividualExp = selectedExp?.tour_type === "individual";
+  const effectiveChildrenCount = isIndividualExp ? 0 : Number(newOrder.children_count) || 0;
   const calculatedTotal =
     Number(newOrder.adults_count) * selectedExp.price +
-    Math.round(Number(newOrder.children_count) * selectedExp.price * 0.7);
+    Math.round(effectiveChildrenCount * selectedExp.price * 0.7);
   const esgContribution = Math.round(calculatedTotal * 0.1);
 
   const handleCreateOrderSubmit = async (e) => {
@@ -280,7 +282,7 @@ export const VendorBookingsPage = () => {
       booking_date_formatted: newOrder.booking_date.split("-").reverse().join("/"),
       time_slot: newOrder.time_slot,
       adults_count: Number(newOrder.adults_count) || 1,
-      children_count: Number(newOrder.children_count) || 0,
+      children_count: effectiveChildrenCount,
       payment_status: newOrder.payment_status,
       payment_method: newOrder.payment_method,
       special_notes: newOrder.special_notes.trim(),
@@ -469,6 +471,7 @@ export const VendorBookingsPage = () => {
                     ...prev,
                     experience_id: chosen?.id ?? val,
                     time_slot: chosen?.timeSlots[0] || "06:00 - 10:30",
+                    children_count: chosen?.tour_type === "individual" ? 0 : prev.children_count,
                   }));
                 }}
               />
@@ -518,12 +521,18 @@ export const VendorBookingsPage = () => {
                   type="number"
                   min="0"
                   max="20"
+                  disabled={isIndividualExp}
                   className="sr-input"
-                  value={newOrder.children_count}
+                  value={isIndividualExp ? 0 : newOrder.children_count}
                   onChange={(e) =>
                     setNewOrder({ ...newOrder, children_count: Number(e.target.value) })
                   }
                 />
+                {isIndividualExp && (
+                  <span className="text-[11px] text-[var(--sr-text-muted)]">
+                    Tour cá nhân không áp dụng vé trẻ em.
+                  </span>
+                )}
               </div>
             </div>
 
@@ -605,13 +614,13 @@ export const VendorBookingsPage = () => {
                     {formatMoney(newOrder.adults_count * selectedExp.price)}
                   </strong>
                 </div>
-                {newOrder.children_count > 0 && (
+                {effectiveChildrenCount > 0 && (
                   <div className="sr-kv-row">
                     <span className="text-[var(--sr-text-secondary)]">
-                      Trẻ em ({newOrder.children_count})
+                      Trẻ em ({effectiveChildrenCount})
                     </span>
                     <strong className="sr-tabular">
-                      {formatMoney(Math.round(newOrder.children_count * selectedExp.price * 0.7))}
+                      {formatMoney(Math.round(effectiveChildrenCount * selectedExp.price * 0.7))}
                     </strong>
                   </div>
                 )}

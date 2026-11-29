@@ -463,6 +463,8 @@ class VendorService:
                 tour = tour_qs.first()
             if not tour:
                 tour = Tours.objects.filter(vendor=vendor).first() if vendor else Tours.objects.first()
+            if tour and getattr(tour, 'tour_type', None) == 'individual' and children > 0:
+                raise ValueError('Tour cá nhân không áp dụng vé trẻ em.')
 
             dep_date = cls._parse_booking_date(data.get('booking_date') or data.get('scheduled_date'))
             schedule_obj = None

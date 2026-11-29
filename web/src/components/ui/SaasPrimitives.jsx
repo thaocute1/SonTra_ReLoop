@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
 /**
@@ -9,20 +10,54 @@ export function SaasSelect({ label, value, options, onChange, className = "" }) 
   const [focusIdx, setFocusIdx] = useState(() =>
     Math.max(0, options.findIndex((opt) => opt.value === value))
   );
+  const [menuStyle, setMenuStyle] = useState(null);
   const wrapRef = useRef(null);
+  const menuRef = useRef(null);
   const listId = useId();
 
   const selectedOption = options.find((opt) => opt.value === value) || options[0];
 
   useEffect(() => {
     const handleOutside = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+      const inWrap = wrapRef.current && wrapRef.current.contains(event.target);
+      const inMenu = menuRef.current && menuRef.current.contains(event.target);
+      if (!inWrap && !inMenu) {
         setOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !wrapRef.current) return undefined;
+    const updatePosition = () => {
+      if (!wrapRef.current) return;
+      const rect = wrapRef.current.getBoundingClientRect();
+      const estimatedMenuHeight = Math.min(260, options.length * 36 + 12);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const openUpward = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+      setMenuStyle({
+        position: "fixed",
+        left: `${rect.left}px`,
+        minWidth: `${rect.width}px`,
+        maxHeight: "260px",
+        overflowY: "auto",
+        zIndex: 9999,
+        ...(openUpward
+          ? { top: "auto", bottom: `${window.innerHeight - rect.top + 4}px` }
+          : { top: `${rect.bottom + 4}px`, bottom: "auto" }),
+      });
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, options.length]);
 
   const handleKeyDown = (event) => {
     if (!open && ["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
@@ -73,31 +108,41 @@ export function SaasSelect({ label, value, options, onChange, className = "" }) 
         <ChevronDown size={14} aria-hidden="true" />
       </button>
 
-      {open && (
-        <ul id={listId} role="listbox" aria-label={label} className="sr-select-menu motion-popover-enter">
-          {options.map((opt, idx) => {
-            const isSelected = opt.value === value;
-            return (
-              <li
-                key={opt.value}
-                role="option"
-                aria-selected={isSelected}
-                onMouseEnter={() => setFocusIdx(idx)}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`sr-select-option ${isSelected ? "is-selected" : ""} ${
-                  focusIdx === idx ? "is-focused" : ""
-                }`}
-              >
-                <span>{opt.label}</span>
-                {isSelected && <Check size={14} aria-hidden="true" />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <ul
+            ref={menuRef}
+            id={listId}
+            role="listbox"
+            aria-label={label}
+            style={menuStyle || { position: "fixed", visibility: "hidden", zIndex: 9999 }}
+            className="sr-select-menu motion-popover-enter"
+          >
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              return (
+                <li
+                  key={opt.value}
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseEnter={() => setFocusIdx(idx)}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`sr-select-option ${isSelected ? "is-selected" : ""} ${
+                    focusIdx === idx ? "is-focused" : ""
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  {isSelected && <Check size={14} aria-hidden="true" />}
+                </li>
+              );
+            })}
+          </ul>,
+          document.body
+        )}
     </div>
   );
 }

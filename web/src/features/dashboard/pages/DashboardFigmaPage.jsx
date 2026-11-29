@@ -47,6 +47,26 @@ const getDifficultyLabel = (level, fallback = "Trung bình") => {
   return fallback;
 };
 
+const TOUR_TYPE_TAGS = {
+  individual: "Cho cá nhân",
+  family: "Cho gia đình",
+  corporate: "Cho doanh nghiệp",
+};
+
+const getTourTypeMeta = (rawTourType, maxCapacity) => {
+  const normalized = ["individual", "family", "corporate"].includes(rawTourType)
+    ? rawTourType
+    : maxCapacity > 0 && maxCapacity <= 4
+      ? "individual"
+      : maxCapacity <= 12
+        ? "family"
+        : "corporate";
+  return {
+    type: normalized,
+    tag: TOUR_TYPE_TAGS[normalized] || "Cho cá nhân",
+  };
+};
+
 const getBookingStatusLabel = (status) => {
   if (status === "confirmed") return "Đã xác nhận";
   if (status === "completed") return "Đã hoàn thành";
@@ -162,6 +182,7 @@ export default function DashboardFigmaPage() {
       const maxCap = Number(live.max_capacity || 0);
       const rawRemaining = live.available_slots ?? live._available_slots ?? live.remaining_slots ?? maxCap;
       const { src, fallback } = resolveTrailImage(live, idx);
+      const tourTypeMeta = getTourTypeMeta(live.tour_type, maxCap);
 
       return {
         ...live,
@@ -174,6 +195,8 @@ export default function DashboardFigmaPage() {
         distance: Number(live.distance || live.route?.total_distance_km || 0),
         duration_hours: Number(live.duration_hours || 0),
         difficulty_label: getDifficultyLabel(live.difficulty_level, live.difficulty_label || "Trung bình"),
+        tour_type: tourTypeMeta.type,
+        tour_type_tag: tourTypeMeta.tag,
         price: basePrice,
         promo_price: promoPrice,
         discount,
@@ -193,7 +216,8 @@ export default function DashboardFigmaPage() {
       (tour) =>
         tour.title.toLowerCase().includes(query) ||
         tour.vendor_name.toLowerCase().includes(query) ||
-        tour.difficulty_label.toLowerCase().includes(query)
+        tour.difficulty_label.toLowerCase().includes(query) ||
+        tour.tour_type_tag.toLowerCase().includes(query)
     );
   }, [tours, globalSearch]);
 
@@ -346,7 +370,12 @@ export default function DashboardFigmaPage() {
 
             <div className="sr-home-feature-body">
               <div className="flex flex-col gap-2">
-                <h2 className="sr-home-feature-title">{leadTour.title}</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="sr-home-feature-title">{leadTour.title}</h2>
+                  <span className={`sr-fs-type-tag is-${leadTour.tour_type} self-center`}>
+                    {leadTour.tour_type_tag}
+                  </span>
+                </div>
                 <p className="sr-home-feature-desc">
                   {leadTour.description ||
                     "Khám phá cung đường rừng nguyên sinh và tầm nhìn toàn cảnh vịnh Đà Nẵng tại bán đảo Sơn Trà."}
@@ -694,8 +723,13 @@ export default function DashboardFigmaPage() {
                       return (
                         <tr key={`row-${tour.id}`}>
                           <td>
-                            <div className="font-semibold text-[var(--sr-text-primary)] leading-snug">
-                              {tour.title}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-[var(--sr-text-primary)] leading-snug">
+                                {tour.title}
+                              </span>
+                              <span className={`sr-fs-type-tag is-${tour.tour_type} self-center`}>
+                                {tour.tour_type_tag}
+                              </span>
                             </div>
                             <div className="text-xs text-[var(--sr-text-muted)] sr-tabular mt-0.5">
                               {tour.distance} km · {tour.duration_hours} giờ

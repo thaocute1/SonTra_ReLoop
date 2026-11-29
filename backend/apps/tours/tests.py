@@ -62,6 +62,7 @@ class BookingTests(SimpleTestCase):
             ))
             tours.objects.select_related.return_value.filter.return_value.first.return_value = tour
             schedules.objects.select_for_update.return_value.filter.return_value.first.return_value = schedule
+            schedules.objects.select_for_update.return_value.filter.return_value.order_by.return_value = [schedule]
             campaign_items.objects.select_for_update.return_value.select_related.return_value.filter.return_value.first.return_value = campaign_item
             orders.objects.create.return_value = SimpleNamespace(id=3, order_code='TEST')
             result = TourService.book_tour_slot(data, customer=self.customer)
@@ -101,6 +102,18 @@ class BookingTests(SimpleTestCase):
         shipping = orders.objects.create.call_args.kwargs['shipping_address']
         self.assertEqual(shipping['adults_count'], 1)
         self.assertEqual(shipping['children_count'], 2)
+
+    def test_service_rejects_child_tickets_for_individual_tour(self):
+        schedule = self._make_schedule(price=450000)
+        data = {**self.data, 'adults_count': 1, 'children_count': 1}
+        tour = SimpleNamespace(id=1, vendor=Mock(), title='Individual tour', price=450000, tour_type='individual')
+        module = 'apps.tours.services.tour_service.'
+        with ExitStack() as stack:
+            tours = stack.enter_context(patch(module + 'Tours'))
+            stack.enter_context(patch(module + 'TourSchedules'))
+            tours.objects.select_related.return_value.filter.return_value.first.return_value = tour
+            with self.assertRaisesRegex(ValueError, 'Tour cá nhân không áp dụng vé trẻ em'):
+                TourService.book_tour_slot(data, customer=self.customer)
 
     def test_vendor_tour_image_upload_saves_file_and_returns_url(self):
         import tempfile
@@ -301,6 +314,95 @@ class BookingTests(SimpleTestCase):
     def test_service_rejects_missing_customer(self):
         with self.assertRaisesMessage(ValueError, 'đăng nhập lại'):
             TourService.book_tour_slot(self.data, customer=None)
+
+    def test_serializer_accepts_multiple_schedule_ids(self):
+        from apps.tours.serializers import TourBookingRequestSerializer
+        serializer = TourBookingRequestSerializer(data={
+            **self.data,
+            'schedule_ids': [2, 5, 2],
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data['schedule_ids'], [2, 5])
+        self.assertEqual(serializer.validated_data['schedule_id'], 2)
+
+    def test_service_books_multiple_schedules_and_sums_price(self):
+        sch1 = self._make_schedule(price=300000)
+        sch1.id = 2
+        sch2 = self._make_schedule(price=350000)
+        sch2.id = 5
+        tour = SimpleNamespace(id=1, vendor=Mock(), title='Test tour', price=300000)
+        module = 'apps.tours.services.tour_service.'
+        with ExitStack() as stack:
+            tours = stack.enter_context(patch(module + 'Tours'))
+            schedules = stack.enter_context(patch(module + 'TourSchedules'))
+            orders = stack.enter_context(patch(module + 'Orders'))
+            stack.enter_context(patch(module + 'OrderVendors'))
+            order_items = stack.enter_context(patch(module + 'OrderItems'))
+            stack.enter_context(patch(module + 'TourParticipants'))
+            stack.enter_context(patch(module + 'transaction.atomic', side_effect=nullcontext))
+            stack.enter_context(patch(module + 'transaction.on_commit'))
+            stack.enter_context(patch(
+                'apps.payments.services.payos_service.PayOSService.create_payment_link',
+                return_value={'status': 'error'},
+            ))
+            tours.objects.select_related.return_value.filter.return_value.first.return_value = tour
+            schedules.objects.select_for_update.return_value.filter.return_value.order_by.return_value = [sch1, sch2]
+            orders.objects.create.return_value = SimpleNamespace(id=9, order_code='TEST-MULTI')
+            result = TourService.book_tour_slot(
+                {**self.data, 'schedule_ids': [2, 5], 'adults_count': 2, 'children_count': 0},
+                customer=self.customer,
+            )
+        self.assertEqual(result['total_price'], 2 * 300000 + 2 * 350000)
+        self.assertEqual(result['schedule_ids'], ['2', '5'])
+        self.assertEqual(sch1.booked_count, 2)
+        self.assertEqual(sch2.booked_count, 2)
+        self.assertEqual(order_items.objects.create.call_count, 2)
+
+    def test_serializer_and_service_support_per_schedule_counts(self):
+        from apps.tours.serializers import TourBookingRequestSerializer
+        serializer = TourBookingRequestSerializer(data={
+            **self.data,
+            'schedule_items': [
+                {'schedule_id': 2, 'adults_count': 2, 'children_count': 1},
+                {'schedule_id': 5, 'adults_count': 1, 'children_count': 0},
+            ],
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data['schedule_ids'], [2, 5])
+
+        sch1 = self._make_schedule(price=300000)
+        sch1.id = 2
+        sch2 = self._make_schedule(price=400000)
+        sch2.id = 5
+        tour = SimpleNamespace(id=1, vendor=Mock(), title='Test tour', price=300000)
+        module = 'apps.tours.services.tour_service.'
+        with ExitStack() as stack:
+            tours = stack.enter_context(patch(module + 'Tours'))
+            schedules = stack.enter_context(patch(module + 'TourSchedules'))
+            orders = stack.enter_context(patch(module + 'Orders'))
+            stack.enter_context(patch(module + 'OrderVendors'))
+            order_items = stack.enter_context(patch(module + 'OrderItems'))
+            stack.enter_context(patch(module + 'TourParticipants'))
+            stack.enter_context(patch(module + 'transaction.atomic', side_effect=nullcontext))
+            stack.enter_context(patch(module + 'transaction.on_commit'))
+            stack.enter_context(patch(
+                'apps.payments.services.payos_service.PayOSService.create_payment_link',
+                return_value={'status': 'error'},
+            ))
+            tours.objects.select_related.return_value.filter.return_value.first.return_value = tour
+            schedules.objects.select_for_update.return_value.filter.return_value.order_by.return_value = [sch1, sch2]
+            orders.objects.create.return_value = SimpleNamespace(id=10, order_code='TEST-ITEMS')
+            result = TourService.book_tour_slot(
+                serializer.validated_data,
+                customer=self.customer,
+            )
+        expected_total = (2 * 300000 + int(300000 * 0.7)) + (1 * 400000)
+        self.assertEqual(result['total_price'], expected_total)
+        self.assertEqual(result['adults_count'], 3)
+        self.assertEqual(result['children_count'], 1)
+        self.assertEqual(sch1.booked_count, 3)
+        self.assertEqual(sch2.booked_count, 1)
+        self.assertEqual(order_items.objects.create.call_count, 2)
 
 
 class VendorTourSecurityTests(SimpleTestCase):

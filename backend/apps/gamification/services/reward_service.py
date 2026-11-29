@@ -102,7 +102,7 @@ class RewardService:
         """Retrieves all vouchers and gift redemption cards owned by the user."""
         return UserVouchers.objects.filter(
             user=user_obj
-        ).select_related('voucher', 'voucher__vendor').order_by('-acquired_at')
+        ).select_related('voucher', 'voucher__vendor', 'voucher__applicable_tour').order_by('-acquired_at')
 
     @staticmethod
     def get_user_ledger(user_obj):

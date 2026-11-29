@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, BadgeCheck, Check, CheckCircle2, Clock, Flag, LayoutGrid, List, MessageSquare, Minus, Navigation, Pencil, Plus, RefreshCw, Star, UserCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BadgeCheck, Check, CheckCircle2, ChevronDown, Clock, Flag, LayoutGrid, List, MessageSquare, Minus, Navigation, Pencil, Plus, RefreshCw, Star, UserCheck, X } from "lucide-react";
 import TourGuideReviewForm from "../../../components/reviews/TourGuideReviewForm";
 import { api } from "../../../lib/axios";
 import { realtimeBus } from "../../../lib/realtimeBus";
@@ -27,6 +27,51 @@ import VendorProfileModal from "../components/VendorProfileModal";
 const DEFAULT_TRAIL_IMAGE = "/images/trails/dinh-ban-co.jpg";
 
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
+
+const computeVoucherDiscount = (voucher, subtotal) => {
+  if (!voucher || subtotal <= 0) return 0;
+  if (voucher.discount_percent) {
+    return Math.round((subtotal * Number(voucher.discount_percent)) / 100);
+  }
+  if (voucher.discount_amount) {
+    return Math.round(Number(voucher.discount_amount));
+  }
+  return Math.round(subtotal * 0.15);
+};
+
+const evaluateVoucherEligibility = (voucher, subtotal, tour) => {
+  if (!voucher) return { eligible: false, reason: "Voucher không hợp lệ" };
+  const now = Date.now();
+  if (voucher.is_active === false) {
+    return { eligible: false, reason: "Voucher tạm ngừng áp dụng" };
+  }
+  if (voucher.effective_from && new Date(voucher.effective_from).getTime() > now) {
+    return { eligible: false, reason: "Chưa đến thời gian áp dụng" };
+  }
+  if (voucher.effective_to && new Date(voucher.effective_to).getTime() < now) {
+    return { eligible: false, reason: "Voucher đã hết hạn" };
+  }
+  if (voucher.applicable_tour_id != null && Number(voucher.applicable_tour_id) !== Number(tour?.id)) {
+    return {
+      eligible: false,
+      reason: `Chỉ áp dụng cho ${voucher.applicable_tour_title || "tour khác"}`,
+    };
+  }
+  if (voucher.vendor_id != null && tour?.vendor_id != null && Number(voucher.vendor_id) !== Number(tour.vendor_id)) {
+    return {
+      eligible: false,
+      reason: `Chỉ áp dụng cho ${voucher.vendor_name || "nhà cung cấp khác"}`,
+    };
+  }
+  if (subtotal <= 0) {
+    return { eligible: false, reason: "Vui lòng chọn số lượng vé" };
+  }
+  const minOrder = Number(voucher.min_order_value || 0);
+  if (minOrder > 0 && subtotal < minOrder) {
+    return { eligible: false, reason: `Đơn tối thiểu ${money(minOrder)}` };
+  }
+  return { eligible: true, reason: "" };
+};
 const DIFFICULTY_OPTIONS = [
   { value: "all", label: "Tất cả" },
   { value: "easy", label: "Mức Dễ" },
@@ -84,7 +129,68 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   const [paymentMethod, setPaymentMethod] = useState("payos");
   const [paypalConfig, setPaypalConfig] = useState(null);
   const [vnpayConfig, setVnpayConfig] = useState(null);
-  const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const [selectedSchedules, setSelectedSchedules] = useState([]);
+  const [scheduleCounts, setScheduleCounts] = useState({});
+  const [scheduleDropdownOpen, setScheduleDropdownOpen] = useState(false);
+  const scheduleDropdownRef = useRef(null);
+  const selectedSchedule = selectedSchedules[0] || null;
+  const getScheduleCount = (scheduleId) =>
+    scheduleCounts[String(scheduleId)] || { adults: 1, children: 0 };
+  const updateScheduleCount = (scheduleId, field, delta, maxForSchedule) => {
+    setPriceChangeConflict(null);
+    const key = String(scheduleId);
+    const isIndividual = selected?.tour_type === "individual";
+    setScheduleCounts((prev) => {
+      const current = prev[key] || { adults: 1, children: 0 };
+      const nextAdults =
+        field === "adults" ? Math.max(1, current.adults + delta) : current.adults;
+      const nextChildren = isIndividual
+        ? 0
+        : field === "children"
+          ? Math.max(0, current.children + delta)
+          : current.children;
+      if (nextAdults + nextChildren > maxForSchedule) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [key]: { adults: nextAdults, children: nextChildren },
+      };
+    });
+  };
+
+  useEffect(() => {
+    if (!scheduleDropdownOpen) return;
+    const handleOutside = (event) => {
+      if (scheduleDropdownRef.current && !scheduleDropdownRef.current.contains(event.target)) {
+        setScheduleDropdownOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setScheduleDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [scheduleDropdownOpen]);
+  const toggleSchedule = (sch) => {
+    if (!sch) return;
+    const key = String(sch.id);
+    setPriceChangeConflict(null);
+    setSelectedSchedules((prev) => {
+      const exists = prev.some((s) => String(s.id) === key);
+      if (exists) {
+        return prev.filter((s) => String(s.id) !== key);
+      }
+      setScheduleCounts((counts) =>
+        counts[key] ? counts : { ...counts, [key]: { adults: 1, children: 0 } }
+      );
+      return [...prev, sch];
+    });
+  };
   const [bookingForm, setBookingForm] = useState({
     customer_name: "",
     customer_phone: "",
@@ -100,6 +206,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
 
   const [myVouchers, setMyVouchers] = useState([]);
   const [selectedVoucherCode, setSelectedVoucherCode] = useState("");
+  const [voucherPickerOpen, setVoucherPickerOpen] = useState(false);
   const [usePointsDiscount, setUsePointsDiscount] = useState(false);
   const [tourReviews, setTourReviews] = useState([]);
   const [reviewStats, setReviewStats] = useState({
@@ -388,11 +495,10 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     const passedTour = location.state?.tour;
     if (passedTour && String(passedTour.id) === String(tourId)) {
       setSelected(passedTour);
-      setSelectedSchedule(
-        passedTour.schedules?.find(
-          (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
-        ) || null
+      const initialSch = passedTour.schedules?.find(
+        (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
       );
+      setSelectedSchedules(initialSch ? [initialSch] : []);
     }
     const detailEndpoint = /^\d+$/.test(String(tourId))
       ? `/tours/${encodeURIComponent(tourId)}/`
@@ -418,13 +524,13 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                 Number(s.remaining_slots) > 0
             )
           : null;
-        setSelectedSchedule(
+        const initialSch =
           preferredSchedule ||
-            detail.schedules?.find(
-              (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
-            ) ||
-            null
-        );
+          detail.schedules?.find(
+            (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
+          ) ||
+          null;
+        setSelectedSchedules(initialSch ? [initialSch] : []);
       })
       .catch(() => {
         if (mounted && !passedTour) {
@@ -467,10 +573,13 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
             id: live.id || flashItem.tour_id,
             title: flashItem.tour_title || live.title || "Tuyến trekking ưu đãi",
             vendor_name: flashItem.vendor_name || live.vendor_name || "Đơn vị tổ chức",
-            tour_type: live.tour_type || (maxCap > 0 && maxCap <= 4 ? "individual" : maxCap <= 12 ? "family" : "corporate"),
+            tour_type:
+              flashItem.tour_type ||
+              live.tour_type ||
+              (maxCap > 0 && maxCap <= 4 ? "individual" : maxCap <= 12 ? "family" : "corporate"),
             tour_type_label:
               live.tour_type_label ||
-              TOUR_TYPE_LABELS[live.tour_type] ||
+              TOUR_TYPE_LABELS[flashItem.tour_type || live.tour_type] ||
               (maxCap > 0 && maxCap <= 4 ? "Cá nhân" : maxCap <= 12 ? "Gia đình" : "Doanh nghiệp"),
             next_departure: live.next_departure || live._next_departure || "Chưa có lịch",
             cover_image_url: resolvedImage.src,
@@ -643,7 +752,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
       tour.schedules?.find(
         (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
       ) || null;
-    setSelectedSchedule(localSchedule);
+    setSelectedSchedules(localSchedule ? [localSchedule] : []);
+    setScheduleCounts(localSchedule ? { [String(localSchedule.id)]: { adults: 1, children: 0 } } : {});
     try {
       const response = await api.get(`/tours/${tour.id}/`);
       const detail = response.data?.status === "success" ? response.data.data : response.data;
@@ -654,22 +764,30 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           distance: detail.route?.total_distance_km || tour.distance,
         };
         setSelected(hydrated);
-        setSelectedSchedule(
+        const detailSch =
           detail.schedules?.find(
             (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
-          ) || null
-        );
+          ) || null;
+        setSelectedSchedules(detailSch ? [detailSch] : []);
+        setScheduleCounts(detailSch ? { [String(detailSch.id)]: { adults: 1, children: 0 } } : {});
       }
     } catch {
       // Keep list data visible when detail request fails.
     }
   };
 
+  const selectedScheduleKey = selectedSchedules
+    .map((s) => {
+      const c = getScheduleCount(s.id);
+      return `${s.id}:${c.adults}:${c.children}`;
+    })
+    .join(",");
+
   useEffect(() => {
     if (!payosOpen && view === "detail") {
       setReceipt(null);
     }
-  }, [selected?.id, selectedSchedule?.id, adultsCount, childrenCount, selectedVoucherCode, usePointsDiscount, paymentMethod]);
+  }, [selected?.id, selectedScheduleKey, adultsCount, childrenCount, selectedVoucherCode, usePointsDiscount, paymentMethod]);
 
   const openDetail = async (tour) => {
     await chooseTour(tour);
@@ -687,8 +805,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
 
   const validateAndSubmitBooking = async (overrideExpectedTotal = null) => {
     if (submitting) return;
-    if (!selectedSchedule) {
-      setBookingError("Tour này hiện chưa có lịch khởi hành còn chỗ từ máy chủ.");
+    if (selectedSchedules.length === 0) {
+      setBookingError("Vui lòng chọn ít nhất một chuyến khởi hành.");
       return;
     }
     if (!bookingForm.customer_name.trim()) {
@@ -700,16 +818,52 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
       setBookingError("Số điện thoại phải có từ 9 đến 15 chữ số.");
       return;
     }
-    if (totalGuests > Number(selectedSchedule.remaining_slots || 0)) {
-      setBookingError(`Chuyến này chỉ còn ${selectedSchedule.remaining_slots} chỗ.`);
+    const insufficientSchedule = selectedSchedules.find((sch) => {
+      const cnt = getScheduleCount(sch.id);
+      return cnt.adults + cnt.children > Number(sch.remaining_slots || 0);
+    });
+    if (insufficientSchedule) {
+      setBookingError(
+        `Chuyến ${insufficientSchedule.formatted_date || insufficientSchedule.departure_date} chỉ còn ${insufficientSchedule.remaining_slots} chỗ.`
+      );
       return;
     }
 
-    const activeQuote = calculateClientTierQuote(selected, adultsCount, childrenCount);
+    const isIndividualTour = selected?.tour_type === "individual";
+    const scheduleItemsPayload = selectedSchedules.map((sch) => {
+      const cnt = getScheduleCount(sch.id);
+      return {
+        schedule_id: sch.id,
+        adults_count: cnt.adults,
+        children_count: isIndividualTour ? 0 : cnt.children,
+      };
+    });
+    const sumAdults = scheduleItemsPayload.reduce((sum, item) => sum + item.adults_count, 0);
+    const sumChildren = scheduleItemsPayload.reduce((sum, item) => sum + item.children_count, 0);
+    const activeQuote = calculateClientTierQuote(selected, sumAdults, sumChildren);
     const expectedTotalPrice =
       selected?.campaign_item_id
         ? Number(overrideExpectedTotal !== null && typeof overrideExpectedTotal === "number" ? overrideExpectedTotal : activeQuote.grandTotal)
         : undefined;
+    const bookingSubtotal = selected?.campaign_item_id
+      ? activeQuote.grandTotal
+      : selectedSchedules.reduce((sum, sch) => {
+          const cnt = getScheduleCount(sch.id);
+          const schPrice = Number(sch?.price || selected.price || 0);
+          return sum + cnt.adults * schPrice + cnt.children * Math.floor(schPrice * 0.7);
+        }, 0);
+    const activeVoucher = myVouchers.find(
+      (v) =>
+        v.status !== "used" &&
+        v.type !== "gift" &&
+        v.type !== "donation" &&
+        v.reward_type !== "gift" &&
+        v.reward_type !== "donation" &&
+        (v.code || String(v.id)) === String(selectedVoucherCode)
+    );
+    const activeVoucherValid =
+      Boolean(selectedVoucherCode && activeVoucher) &&
+      evaluateVoucherEligibility(activeVoucher, bookingSubtotal, selected).eligible;
 
     setSubmitting(true);
     setBookingError("");
@@ -719,9 +873,11 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
       if (!data) {
         const response = await api.post("/orders/booking/", {
           tour_id: selected.id,
-          schedule_id: selectedSchedule.id,
-          adults_count: adultsCount,
-          children_count: childrenCount,
+          schedule_id: selectedSchedules[0].id,
+          schedule_ids: selectedSchedules.map((s) => s.id),
+          schedule_items: scheduleItemsPayload,
+          adults_count: sumAdults,
+          children_count: sumChildren,
           customer_name: bookingForm.customer_name.trim(),
           customer_phone: bookingForm.customer_phone.trim(),
           customer_email: bookingForm.customer_email.trim(),
@@ -730,7 +886,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           special_notes: bookingForm.special_notes.trim(),
           campaign_item_id: selected.campaign_item_id,
           expected_total_price: expectedTotalPrice,
-          voucher_code: selectedVoucherCode || undefined,
+          voucher_code: activeVoucherValid ? selectedVoucherCode : undefined,
           use_points_discount: Boolean(usePointsDiscount && points >= 200),
         });
         data = response.data?.status === "success" ? response.data.data : response.data;
@@ -882,7 +1038,23 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     const schedules = (selected.schedules || []).filter(
       (s) => ["open", "almost_full"].includes(s.status) && Number(s.remaining_slots) > 0
     );
-    const tierQuote = calculateClientTierQuote(selected, adultsCount, childrenCount);
+    const activePricingSchedules = selectedSchedules.length > 0 ? selectedSchedules : selectedSchedule ? [selectedSchedule] : [];
+    const isIndividualSelected = selected.tour_type === "individual";
+    const totalAdultsCount =
+      selectedSchedules.length > 0
+        ? selectedSchedules.reduce((sum, sch) => sum + getScheduleCount(sch.id).adults, 0)
+        : adultsCount;
+    const totalChildrenCount = isIndividualSelected
+      ? 0
+      : selectedSchedules.length > 0
+        ? selectedSchedules.reduce((sum, sch) => sum + getScheduleCount(sch.id).children, 0)
+        : childrenCount;
+    const totalSelectedTickets = totalAdultsCount + totalChildrenCount;
+    const tierQuote = calculateClientTierQuote(
+      selected,
+      totalAdultsCount,
+      totalChildrenCount
+    );
     const unitPrice = Number(
       selected.campaign_item_id
         ? tierQuote.effectiveUnitPrice
@@ -894,30 +1066,51 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
         : selectedSchedule?.price || selected.price || 0
     );
     const childUnitPrice = Math.floor(baseAdultPrice * 0.7);
-    const adultsSubtotal = adultsCount * baseAdultPrice;
-    const childrenSubtotal = childrenCount * childUnitPrice;
+    const adultsSubtotal =
+      activePricingSchedules.length > 0
+        ? activePricingSchedules.reduce((sum, sch) => {
+            const cnt = getScheduleCount(sch.id);
+            return sum + cnt.adults * Number(sch?.price || selected.price || 0);
+          }, 0)
+        : adultsCount * baseAdultPrice;
+    const childrenSubtotal =
+      activePricingSchedules.length > 0
+        ? activePricingSchedules.reduce((sum, sch) => {
+            const cnt = getScheduleCount(sch.id);
+            return sum + cnt.children * Math.floor(Number(sch?.price || selected.price || 0) * 0.7);
+          }, 0)
+        : childrenCount * childUnitPrice;
     const subtotal = selected.campaign_item_id
       ? tierQuote.grandTotal
       : adultsSubtotal + childrenSubtotal;
     const usableVouchers = myVouchers.filter(
-      (v) => v.status !== "used" && v.type !== "gift"
+      (v) =>
+        v.status !== "used" &&
+        v.type !== "gift" &&
+        v.type !== "donation" &&
+        v.reward_type !== "gift" &&
+        v.reward_type !== "donation"
     );
-    const selectedVoucherObj = usableVouchers.find(
-      (v) => (v.code || String(v.id)) === String(selectedVoucherCode)
+    const voucherItems = usableVouchers
+      .map((v) => {
+        const code = v.code || String(v.id);
+        const { eligible, reason } = evaluateVoucherEligibility(v, subtotal, selected);
+        return {
+          v,
+          code,
+          eligible,
+          reason,
+          discountPreview: computeVoucherDiscount(v, subtotal),
+        };
+      })
+      .sort((a, b) => Number(b.eligible) - Number(a.eligible));
+    const selectedVoucherItem = voucherItems.find(
+      (item) => item.code === String(selectedVoucherCode)
     );
-    const voucherDiscount = selectedVoucherCode
-      ? selectedVoucherObj?.discount_percent
-        ? Math.round((subtotal * Number(selectedVoucherObj.discount_percent)) / 100)
-        : selectedVoucherObj?.discount_amount
-          ? Math.round(Number(selectedVoucherObj.discount_amount))
-          : Math.round(subtotal * 0.15)
-      : 0;
+    const selectedVoucherObj = selectedVoucherItem?.eligible ? selectedVoucherItem.v : null;
+    const voucherDiscount = selectedVoucherObj ? selectedVoucherItem.discountPreview : 0;
     const pointsDiscount = usePointsDiscount && points >= 200 ? 40000 : 0;
     const finalTotal = Math.max(0, subtotal - voucherDiscount - pointsDiscount);
-    const voucherOptions = [
-      { value: "", label: "Không dùng voucher" },
-      ...usableVouchers.map((v) => ({ value: v.code || String(v.id), label: v.title || v.code })),
-    ];
 
     const effectiveTotalReviews = Number(reviewStats.total_reviews ?? selected.total_reviews ?? tourReviews.length ?? 0);
     const effectiveAvgRating =
@@ -1480,31 +1673,95 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               )}
             </div>
 
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium text-[var(--sr-text-muted)]">
-                Chọn chuyến khởi hành
-              </span>
+            <div className="flex flex-col gap-2" ref={scheduleDropdownRef}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--sr-text-muted)]">
+                  Chọn chuyến khởi hành
+                </span>
+                {schedules.length > 1 && (
+                  <span className="text-[11px] text-[var(--sr-accent)] font-medium">
+                    {selectedSchedules.length > 1
+                      ? `Đã chọn ${selectedSchedules.length} chuyến`
+                      : "Có thể chọn nhiều chuyến"}
+                  </span>
+                )}
+              </div>
               {schedules.length > 0 ? (
-                schedules.map((sch) => {
-                  const isActive = String(selectedSchedule?.id) === String(sch.id);
-                  return (
-                    <button
-                      key={sch.id}
-                      type="button"
-                      onClick={() => setSelectedSchedule(sch)}
-                      className={`flex items-center justify-between px-3 py-2.5 rounded-lg border text-left text-xs cursor-pointer ${
-                        isActive
-                          ? "bg-[var(--sr-accent-soft)] border-[var(--sr-accent)] text-[var(--sr-accent)] font-semibold"
-                          : "bg-[var(--sr-bg-surface)] border-[var(--sr-border)] text-[var(--sr-text-primary)]"
-                      }`}
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={scheduleDropdownOpen}
+                    onClick={() => setScheduleDropdownOpen((open) => !open)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border text-left text-xs cursor-pointer transition-colors ${
+                      selectedSchedules.length > 0
+                        ? "bg-[var(--sr-accent-soft)] border-[var(--sr-accent)] text-[var(--sr-accent)] font-semibold"
+                        : "bg-[var(--sr-bg-surface)] border-[var(--sr-border)] text-[var(--sr-text-muted)]"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {selectedSchedules.length === 0
+                        ? "Chọn chuyến khởi hành..."
+                        : selectedSchedules.length === 1
+                          ? `${selectedSchedules[0].formatted_date || selectedSchedules[0].departure_date} · ${String(selectedSchedules[0].start_time || "").slice(0, 5)}`
+                          : `Đã chọn ${selectedSchedules.length} chuyến (${selectedSchedules
+                              .map((s) => `${(s.formatted_date || s.departure_date || "").slice(0, 5)} ${String(s.start_time || "").slice(0, 5)}`)
+                              .join(", ")})`}
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      {selectedSchedules.length === 1 && (
+                        <span className="sr-tabular">Còn {selectedSchedules[0].remaining_slots} chỗ</span>
+                      )}
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className={`transition-transform duration-150 ${scheduleDropdownOpen ? "rotate-180" : ""}`}
+                      />
+                    </span>
+                  </button>
+
+                  {scheduleDropdownOpen && (
+                    <div
+                      role="listbox"
+                      aria-multiselectable="true"
+                      className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl border border-[var(--sr-border-strong)] bg-[var(--sr-bg-surface)] shadow-lg max-h-60 overflow-y-auto p-1.5 flex flex-col gap-1"
                     >
-                      <span>
-                        {sch.formatted_date || sch.departure_date} · {String(sch.start_time || "").slice(0, 5)}
-                      </span>
-                      <span className="sr-tabular">Còn {sch.remaining_slots} chỗ</span>
-                    </button>
-                  );
-                })
+                      {schedules.map((sch) => {
+                        const isActive = selectedSchedules.some((s) => String(s.id) === String(sch.id));
+                        return (
+                          <button
+                            key={sch.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onClick={() => toggleSchedule(sch)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs cursor-pointer transition-colors ${
+                              isActive
+                                ? "bg-[var(--sr-accent-soft)] text-[var(--sr-accent)] font-semibold"
+                                : "text-[var(--sr-text-primary)] hover:bg-[var(--sr-bg-page)]"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`inline-flex items-center justify-center w-4 h-4 rounded border shrink-0 ${
+                                  isActive
+                                    ? "bg-[var(--sr-accent)] border-[var(--sr-accent)] text-white"
+                                    : "border-[var(--sr-border-strong)] bg-transparent"
+                                }`}
+                              >
+                                {isActive && <Check size={11} aria-hidden="true" />}
+                              </span>
+                              <span className="truncate">
+                                {sch.formatted_date || sch.departure_date} · {String(sch.start_time || "").slice(0, 5)}
+                              </span>
+                            </span>
+                            <span className="sr-tabular shrink-0 text-[11px]">Còn {sch.remaining_slots} chỗ</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="px-3 py-2.5 rounded-lg border border-[var(--sr-border)] text-xs text-[var(--sr-text-muted)]">
                   Chưa có lịch khởi hành còn chỗ từ máy chủ
@@ -1512,90 +1769,164 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               )}
             </div>
 
-            <div className="flex flex-col gap-2.5 px-3 py-3 rounded-lg border border-[var(--sr-border)]">
+            <div className="flex flex-col gap-2.5">
               {(() => {
-                const scheduleCap = Math.max(1, Number(selectedSchedule?.remaining_slots || 10));
-                const flashCap = selected?.campaign_item_id && selected?.max_tickets_per_customer
-                  ? Math.min(scheduleCap, Number(selected.max_tickets_per_customer), Math.max(1, Number(selected.flash_remaining_slots || scheduleCap)))
-                  : scheduleCap;
-                return (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex flex-col">
-                        <span className="text-xs font-medium">Vé người lớn</span>
-                        <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
-                          Giá gốc · {money(baseAdultPrice)} / vé
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          aria-label="Giảm số vé người lớn"
-                          className="sr-btn sr-btn-secondary sr-btn-sm"
-                          disabled={adultsCount <= 1}
-                          onClick={() => {
-                            setPriceChangeConflict(null);
-                            setAdultsCount((a) => Math.max(1, a - 1));
-                          }}
-                        >
-                          <Minus size={13} aria-hidden="true" />
-                        </button>
-                        <span className="text-sm font-semibold sr-tabular w-4 text-center">{adultsCount}</span>
-                        <button
-                          type="button"
-                          aria-label="Tăng số vé người lớn"
-                          className="sr-btn sr-btn-secondary sr-btn-sm"
-                          disabled={totalGuests >= flashCap}
-                          onClick={() => {
-                            setPriceChangeConflict(null);
-                            setAdultsCount((a) => (a + childrenCount < flashCap ? a + 1 : a));
-                          }}
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                const totalFlashCap =
+                  selected?.campaign_item_id && selected?.max_tickets_per_customer
+                    ? Math.max(
+                        1,
+                        Math.min(
+                          Number(selected.max_tickets_per_customer),
+                          Math.max(1, Number(selected.flash_remaining_slots || selected.max_tickets_per_customer))
+                        )
+                      )
+                    : null;
+                const renderSchedules = selectedSchedules.length > 0 ? selectedSchedules : [null];
+                const isMulti = selectedSchedules.length > 1;
+                return renderSchedules.map((sch) => {
+                  const schId = sch?.id;
+                  const cnt = schId ? getScheduleCount(schId) : { adults: adultsCount, children: childrenCount };
+                  const schGuests = cnt.adults + cnt.children;
+                  const schRemaining = Math.max(1, Number(sch?.remaining_slots || 10));
+                  const schAdultPrice = Number(
+                    selected.campaign_item_id
+                      ? tierQuote.currentTier?.price || selected.promo_price || selected.price || 0
+                      : sch?.price || selected.price || 0
+                  );
+                  const schChildPrice = Math.floor(schAdultPrice * 0.7);
+                  const canIncrement =
+                    schGuests < schRemaining &&
+                    (totalFlashCap === null || totalSelectedTickets < totalFlashCap);
+                  const maxForThisSchedule =
+                    totalFlashCap !== null
+                      ? Math.min(schRemaining, schGuests + Math.max(0, totalFlashCap - totalSelectedTickets))
+                      : schRemaining;
 
-                    <div className="border-t border-[var(--sr-border)] pt-2.5 flex items-center justify-between gap-2">
-                      <div className="flex flex-col">
-                        <span className="text-xs font-medium">Vé trẻ em</span>
-                        <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
-                          70% giá gốc · {money(childUnitPrice)} / vé
-                        </span>
+                  return (
+                    <div
+                      key={schId || "default"}
+                      className="flex flex-col gap-2.5 px-3 py-3 rounded-lg border border-[var(--sr-border)]"
+                    >
+                      {isMulti && sch && (
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--sr-border)]">
+                          <span className="text-xs font-semibold text-[var(--sr-accent)]">
+                            {sch.formatted_date || sch.departure_date} · {String(sch.start_time || "").slice(0, 5)}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
+                              Còn {sch.remaining_slots} chỗ
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Bỏ chọn chuyến ${sch.formatted_date || sch.departure_date}`}
+                              onClick={() => toggleSchedule(sch)}
+                              className="p-0.5 rounded text-[var(--sr-text-muted)] hover:text-[var(--sr-urgent-ink)] cursor-pointer"
+                            >
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col">
+                          <span className="text-xs font-medium">Vé người lớn</span>
+                          <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
+                            Giá gốc · {money(schAdultPrice)} / vé
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            aria-label="Giảm số vé người lớn"
+                            className="sr-btn sr-btn-secondary sr-btn-sm"
+                            disabled={cnt.adults <= 1}
+                            onClick={() => {
+                              if (schId) {
+                                updateScheduleCount(schId, "adults", -1, maxForThisSchedule);
+                              } else {
+                                setPriceChangeConflict(null);
+                                setAdultsCount((a) => Math.max(1, a - 1));
+                              }
+                            }}
+                          >
+                            <Minus size={13} aria-hidden="true" />
+                          </button>
+                          <span className="text-sm font-semibold sr-tabular w-4 text-center">{cnt.adults}</span>
+                          <button
+                            type="button"
+                            aria-label="Tăng số vé người lớn"
+                            className="sr-btn sr-btn-secondary sr-btn-sm"
+                            disabled={!canIncrement}
+                            onClick={() => {
+                              if (schId) {
+                                updateScheduleCount(schId, "adults", 1, maxForThisSchedule);
+                              } else {
+                                setPriceChangeConflict(null);
+                                setAdultsCount((a) => (a + childrenCount < maxForThisSchedule ? a + 1 : a));
+                              }
+                            }}
+                          >
+                            <Plus size={13} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          aria-label="Giảm số vé trẻ em"
-                          className="sr-btn sr-btn-secondary sr-btn-sm"
-                          disabled={childrenCount <= 0}
-                          onClick={() => {
-                            setPriceChangeConflict(null);
-                            setChildrenCount((c) => Math.max(0, c - 1));
-                          }}
-                        >
-                          <Minus size={13} aria-hidden="true" />
-                        </button>
-                        <span className="text-sm font-semibold sr-tabular w-4 text-center">{childrenCount}</span>
-                        <button
-                          type="button"
-                          aria-label="Tăng số vé trẻ em"
-                          className="sr-btn sr-btn-secondary sr-btn-sm"
-                          disabled={totalGuests >= flashCap}
-                          onClick={() => {
-                            setPriceChangeConflict(null);
-                            setChildrenCount((c) => (adultsCount + c < flashCap ? c + 1 : c));
-                          }}
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                        </button>
-                      </div>
+
+                      {selected?.tour_type === "individual" ? (
+                        <div className="border-t border-[var(--sr-border)] pt-2 text-[11px] text-[var(--sr-text-muted)]">
+                          Tour cá nhân chỉ áp dụng vé người lớn.
+                        </div>
+                      ) : (
+                        <div className="border-t border-[var(--sr-border)] pt-2.5 flex items-center justify-between gap-2">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-medium">Vé trẻ em</span>
+                            <span className="text-[11px] text-[var(--sr-text-muted)] sr-tabular">
+                              70% giá gốc · {money(schChildPrice)} / vé
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              aria-label="Giảm số vé trẻ em"
+                              className="sr-btn sr-btn-secondary sr-btn-sm"
+                              disabled={cnt.children <= 0}
+                              onClick={() => {
+                                if (schId) {
+                                  updateScheduleCount(schId, "children", -1, maxForThisSchedule);
+                                } else {
+                                  setPriceChangeConflict(null);
+                                  setChildrenCount((c) => Math.max(0, c - 1));
+                                }
+                              }}
+                            >
+                              <Minus size={13} aria-hidden="true" />
+                            </button>
+                            <span className="text-sm font-semibold sr-tabular w-4 text-center">{cnt.children}</span>
+                            <button
+                              type="button"
+                              aria-label="Tăng số vé trẻ em"
+                              className="sr-btn sr-btn-secondary sr-btn-sm"
+                              disabled={!canIncrement}
+                              onClick={() => {
+                                if (schId) {
+                                  updateScheduleCount(schId, "children", 1, maxForThisSchedule);
+                                } else {
+                                  setPriceChangeConflict(null);
+                                  setChildrenCount((c) => (adultsCount + c < maxForThisSchedule ? c + 1 : c));
+                                }
+                              }}
+                            >
+                              <Plus size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </>
-                );
+                  );
+                });
               })()}
               {selected?.campaign_item_id && selected?.max_tickets_per_customer && (
-                <span className="text-[11px] text-[var(--sr-text-muted)]">
+                <span className="text-[11px] text-[var(--sr-text-muted)] px-1">
                   Tối đa {selected.max_tickets_per_customer} vé Flash Sale/khách
                 </span>
               )}
@@ -1605,13 +1936,82 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               <span className="text-xs font-medium text-[var(--sr-text-muted)]">
                 Ưu đãi & Điểm RE-Points
               </span>
-              <SaasSelect
-                label="Voucher"
-                value={selectedVoucherCode}
-                options={voucherOptions}
-                onChange={setSelectedVoucherCode}
-                className="w-full"
-              />
+              <button
+                type="button"
+                aria-expanded={voucherPickerOpen}
+                onClick={() => setVoucherPickerOpen((o) => !o)}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-page)] text-xs cursor-pointer transition-colors hover:border-[var(--sr-accent)]"
+              >
+                <span className="truncate font-medium text-[var(--sr-text-primary)]">
+                  {selectedVoucherObj
+                    ? `Áp dụng voucher: ${selectedVoucherObj.title || selectedVoucherObj.code}`
+                    : "Áp dụng voucher"}
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0 font-semibold text-[var(--sr-accent)]">
+                  {selectedVoucherObj ? (
+                    <span>-{money(voucherDiscount)}</span>
+                  ) : voucherItems.length > 0 ? (
+                    <span>{voucherItems.length} có sẵn</span>
+                  ) : null}
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${voucherPickerOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+              {voucherPickerOpen && (
+                <div className="flex flex-col gap-1.5 p-2 rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-surface)] max-h-60 overflow-y-auto">
+                  {voucherItems.length === 0 ? (
+                    <div className="px-2 py-3 text-center text-[11px] text-[var(--sr-text-muted)]">
+                      Bạn chưa có voucher khả dụng. Hãy đổi thưởng bằng RE-Points tại Marketplace.
+                    </div>
+                  ) : (
+                    voucherItems.map(({ v, code, eligible, reason, discountPreview }) => {
+                      const isSelected = Boolean(selectedVoucherObj && code === String(selectedVoucherCode));
+                      return (
+                        <button
+                          key={v.id || code}
+                          type="button"
+                          disabled={!eligible}
+                          onClick={() => {
+                            setSelectedVoucherCode((prev) => (prev === code ? "" : code));
+                            setVoucherPickerOpen(false);
+                          }}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                            isSelected
+                              ? "border-[var(--sr-accent)] bg-[var(--sr-accent-soft)]"
+                              : "border-[var(--sr-border)] bg-[var(--sr-bg-page)] hover:border-[var(--sr-accent)] disabled:hover:border-[var(--sr-border)]"
+                          }`}
+                        >
+                          <div className="flex flex-col min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-medium text-[var(--sr-text-primary)] truncate">
+                                {v.title || v.code}
+                              </span>
+                              {v.discount_badge && (
+                                <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--sr-accent-soft)] text-[var(--sr-accent)]">
+                                  {v.discount_badge}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-[var(--sr-text-muted)] truncate">
+                              {!eligible
+                                ? reason
+                                : v.min_order_value && Number(v.min_order_value) > 0
+                                  ? `Đơn tối thiểu ${money(v.min_order_value)} · Giảm ${money(discountPreview)}`
+                                  : `Giảm ${money(discountPreview)}${v.expires_at ? ` · HSD ${v.expires_at}` : ""}`}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-semibold text-[var(--sr-accent)]">
+                            {isSelected ? "Đang dùng" : "Áp dụng"}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 role="switch"
@@ -1763,21 +2163,22 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                   ))}
                 </div>
               )}
-              {!selected.campaign_item_id && childrenCount > 0 && (
+              {!selected.campaign_item_id && totalChildrenCount > 0 && (
                 <>
                   <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
-                    <span>Người lớn ({adultsCount} × {money(baseAdultPrice)})</span>
+                    <span>Người lớn ({totalAdultsCount} vé)</span>
                     <span className="sr-tabular">{money(adultsSubtotal)}</span>
                   </div>
                   <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
-                    <span>Trẻ em ({childrenCount} × {money(childUnitPrice)})</span>
+                    <span>Trẻ em ({totalChildrenCount} vé)</span>
                     <span className="sr-tabular">{money(childrenSubtotal)}</span>
                   </div>
                 </>
               )}
               <div className="flex justify-between text-xs text-[var(--sr-text-muted)]">
                 <span>
-                  Tạm tính ({adultsCount} người lớn{childrenCount > 0 ? `, ${childrenCount} trẻ em` : ""})
+                  Tạm tính ({totalAdultsCount} người lớn{totalChildrenCount > 0 ? `, ${totalChildrenCount} trẻ em` : ""}
+                  {selectedSchedules.length > 1 ? ` · ${selectedSchedules.length} chuyến` : ""})
                 </span>
                 <span className="sr-tabular">{money(subtotal)}</span>
               </div>
@@ -1801,7 +2202,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
               <button
                 type="button"
                 className="sr-btn sr-btn-primary sr-btn-lg sr-btn-block mt-1"
-                disabled={submitting || !selectedSchedule}
+                disabled={submitting || selectedSchedules.length === 0}
                 onClick={() => validateAndSubmitBooking()}
               >
                 {submitting ? "Đang xử lý đơn đặt..." : "Xác nhận & Thanh toán"}
@@ -1904,7 +2305,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           </div>
         )}
         <PageHeader
-          title="Suất khởi hành giờ chót"
+          title="Flash Sale suất khởi hành"
           subtitle="Giá ưu đãi theo số chỗ trống thực tế từ các đơn vị lữ hành Sơn Trà"
           actions={
             <div className="flex flex-wrap items-center gap-3">

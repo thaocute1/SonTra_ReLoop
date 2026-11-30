@@ -125,7 +125,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tạo tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Số điện thoại cần từ 9 đến 15 chữ số'), findsOneWidget);
+    expect(find.text('Vui lòng nhập số điện thoại'), findsOneWidget);
     expect(repository.saved, isNull);
   });
 }

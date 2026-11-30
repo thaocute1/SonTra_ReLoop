@@ -51,7 +51,7 @@ class _VendorRouteEditorState extends State<VendorRouteEditor> {
                       Text('${i + 1}. ${point['name']}'),
                     const SizedBox(height: 12),
                     const Text(
-                        'Tuyến mẫu gồm các checkpoint, đường nối không phải chỉ dẫn đường mòn. Bạn có thể chỉnh từng trạm trên bản đồ.'),
+                        'Tuyến đi bộ được tìm theo các lối đi trên OpenStreetMap. Bạn có thể chỉnh vị trí từng trạm trên bản đồ.'),
                     if (_points.isNotEmpty)
                       const Padding(
                           padding: EdgeInsets.only(top: 8),

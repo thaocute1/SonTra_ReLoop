@@ -1,6 +1,7 @@
 from django.urls import path
+from .views.walking_route_views import WalkingRouteView
 from .views.field_views import FieldTripView, MyFieldTripsView, FieldSupportView, GuideAssignmentView
-from .views.schedule_chat_views import ScheduleChatView
+from .views.schedule_chat_views import ScheduleChatView, ScheduleChatListView
 from .views.tour_review_views import (
     AdminCustomerReviewModerateView,
     AdminCustomerReviewsListView,
@@ -38,6 +39,8 @@ from apps.vendors.views.vendor_views import (
 app_name = 'tours'
 
 urlpatterns = [
+    path('chat/groups/', ScheduleChatListView.as_view(), name='schedule-chat-list'),
+    path('walking-route/', WalkingRouteView.as_view(), name='walking-route'),
     path('admin/review-queue/', AdminTourReviewQueueView.as_view(), name='admin-tour-review-queue'),
     path('admin/customer-reviews/', AdminCustomerReviewsListView.as_view(), name='admin-customer-reviews-list'),
     path('admin/customer-reviews/<int:review_id>/moderate/', AdminCustomerReviewModerateView.as_view(), name='admin-customer-review-moderate'),

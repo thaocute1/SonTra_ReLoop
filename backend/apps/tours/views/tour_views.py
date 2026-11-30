@@ -69,6 +69,8 @@ class PublicTourDetailView(APIView):
     def get(self, request, pk):
         try:
             tour = TourService.get_tour_detail(pk)
+            if tour and tour.get('is_expired'):
+                tour = None
         except DatabaseError:
             return database_unavailable_response(request, 'public tour detail')
         if not tour:

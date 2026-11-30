@@ -150,7 +150,17 @@ class UserProfileView(APIView):
         if data.get('new_password'):
             user.set_password(data['new_password'])
 
-        user.save()
+        avatar_name = None
+        if 'avatar' in data:
+            from ..services.avatar_service import save_avatar
+            user.avatar_url, avatar_name = save_avatar(data['avatar'])
+        try:
+            user.save()
+        except Exception:
+            if avatar_name:
+                from django.core.files.storage import default_storage
+                default_storage.delete(avatar_name)
+            raise
 
         profile_serializer = UserProfileSerializer(user)
         return Response({

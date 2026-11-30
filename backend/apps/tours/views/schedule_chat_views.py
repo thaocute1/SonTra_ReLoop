@@ -4,6 +4,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Users
+from django.db.models import OuterRef, Subquery, F
+from ..models import TourSchedules
+from ..services.guide_trip_service import GuideTripService
 
 from ..models.schedule_chat import ScheduleChatMessage
 from .field_views import active_paid_trip_items, authorize
@@ -15,6 +18,33 @@ class MessageInput(serializers.Serializer):
 
 class HistoryInput(serializers.Serializer):
     before = serializers.IntegerField(min_value=1, required=False)
+
+
+class ScheduleChatListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        paid = active_paid_trip_items()
+        if request.user.role == 'guide':
+            schedules = TourSchedules.objects.filter(guide__user=request.user,
+                id__in=paid.values('tour_schedule_id'))
+            schedules = GuideTripService.visible_schedules(schedules)
+        else:
+            schedules = TourSchedules.objects.filter(id__in=paid.filter(
+                order_vendor__order__customer=request.user).values('tour_schedule_id'))
+        latest = ScheduleChatMessage.objects.filter(schedule_id=OuterRef('pk')).order_by('-id')
+        schedules = schedules.select_related('tour').annotate(
+            last_content=Subquery(latest.values('content')[:1]),
+            last_message_at=Subquery(latest.values('created_at')[:1]),
+        ).order_by(F('last_message_at').desc(nulls_last=True), '-departure_date', '-start_time', '-id')
+        return Response({'data': [{
+            'schedule_id': schedule.id, 'title': schedule.tour.title,
+            'image_url': schedule.tour.cover_image_url,
+            'departure_date': schedule.departure_date,
+            'start_time': schedule.start_time, 'end_time': schedule.end_time,
+            'status': schedule.status, 'last_message': schedule.last_content or '',
+            'last_message_at': schedule.last_message_at,
+        } for schedule in schedules]})
 
 
 class ScheduleChatView(APIView):
@@ -37,13 +67,25 @@ class ScheduleChatView(APIView):
         page = list(messages.order_by('-id')[:self.page_size + 1])
         has_older = len(page) > self.page_size
         page = page[:self.page_size]
-        names = dict(Users.objects.filter(id__in={msg.sender_id for msg in page}).values_list('id', 'name'))
+        senders = {user.id: user for user in Users.objects.filter(
+            id__in={msg.sender_id for msg in page}, deleted_at__isnull=True,
+        ).only('id', 'name', 'avatar_url', 'role')}
+
+        def sender_profile(sender_id):
+            user = senders.get(sender_id)
+            return {
+                'id': sender_id,
+                'name': user.name if user and user.name else 'Thành viên',
+                'avatar_url': user.avatar_url if user else None,
+                'role': user.role if user else None,
+            }
         return Response({'data': {
             'title': schedule.tour.title,
             'next_before': page[-1].id if has_older else None,
             'messages': [{
                 'id': msg.id,
-                'sender_name': names.get(msg.sender_id) or 'Thành viên',
+                'sender_name': sender_profile(msg.sender_id)['name'],
+                'sender': sender_profile(msg.sender_id),
                 'is_mine': msg.sender_id == request.user.id,
                 'content': msg.content,
                 'created_at': msg.created_at,

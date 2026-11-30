@@ -4,6 +4,7 @@ import '../../booking/domain/entities/booking.dart';
 import '../../booking/pages/vnpay_payment_page.dart';
 import '../data/profile_repository.dart';
 import 'refund_request_page.dart';
+import 'trip_review_page.dart';
 
 class ProfileHistoryPage extends StatefulWidget {
   const ProfileHistoryPage(
@@ -27,6 +28,18 @@ class _ProfileHistoryPageState extends State<ProfileHistoryPage> {
     setState(() {
       _history = history;
     });
+  }
+
+  Future<void> _review(Map<String, dynamic> booking) async {
+    final message = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => TripReviewPage(
+                booking: booking, repository: widget.repository)));
+    if (!mounted || message == null) return;
+    _reload();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _resumeVNPay(BookingResult booking) async {
@@ -152,6 +165,35 @@ class _ProfileHistoryPageState extends State<ProfileHistoryPage> {
                                 : Text(
                                     '${item['total_price_formatted'] ?? ''}'),
                           ),
+                          if (item['status'] == 'completed' &&
+                              item['tour_id'] != null) ...[
+                            if (item['guide_name'] != null)
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  child: Text('HDV: ${item['guide_name']}')),
+                            if (item['review_expired'] != true &&
+                                item['review_absent_blocked'] != true &&
+                                (item['has_reviewed'] != true ||
+                                    item['review_can_edit'] == true))
+                              Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                  child: OutlinedButton.icon(
+                                      onPressed: () => _review(item),
+                                      icon: const Icon(Icons.star_outline),
+                                      label: Text(item['has_reviewed'] == true
+                                          ? 'Sửa đánh giá'
+                                          : 'Đánh giá chuyến đi & HDV')))
+                            else
+                              Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(item['has_reviewed'] == true
+                                      ? 'Đã đánh giá${item['review_guide_rating'] == null ? '' : ' · HDV: ${item['review_guide_rating']}/5 sao'}'
+                                      : item['review_absent_blocked'] == true
+                                          ? 'Không thể đánh giá chuyến đã vắng mặt.'
+                                          : 'Đã hết hạn đánh giá.')),
+                          ],
                           if (refund != 'none' || canRefund)
                             Padding(
                                 padding:

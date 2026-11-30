@@ -37,7 +37,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   String _errorMessage(http.Response response) {
     try {
-      final body = jsonDecode(response.body);
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic>) {
         final message = _findMessage(body['error']);
         if (message != null) return message;

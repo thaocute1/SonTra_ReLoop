@@ -24,7 +24,7 @@ class FlashSaleService:
             .prefetch_related(Prefetch('campaignitems_set', queryset=CampaignItems.objects.select_related('tour', 'vendor')))
             .order_by('start_time', 'id')
         )
-        return CampaignSessionDetailSerializer(sessions, many=True).data
+        return CampaignSessionDetailSerializer(sessions, many=True, context={'hide_expired_tours': True}).data
 
     AUTO_EXTEND_WINDOW_MINUTES = 5
     AUTO_EXTEND_MIN_REMAINING_RATIO = 0.20
@@ -116,7 +116,7 @@ class FlashSaleService:
         live = active_campaign_sessions.filter(start_time__lte=now, end_time__gte=now, status__in=['active', 'upcoming']).order_by('-start_time').first()
         if live:
             cls.maybe_auto_extend_session(live, now)
-            session_data = CampaignSessionDetailSerializer(live).data
+            session_data = CampaignSessionDetailSerializer(live, context={'hide_expired_tours': True}).data
             session_data['status'] = 'active'
             return {'has_session': True, 'session_type': 'live', 'session': session_data}
 
@@ -134,13 +134,13 @@ class FlashSaleService:
             .first()
         )
         if extend_candidate and cls.maybe_auto_extend_session(extend_candidate, now) and extend_candidate.end_time >= now:
-            session_data = CampaignSessionDetailSerializer(extend_candidate).data
+            session_data = CampaignSessionDetailSerializer(extend_candidate, context={'hide_expired_tours': True}).data
             session_data['status'] = 'active'
             return {'has_session': True, 'session_type': 'live', 'session': session_data}
 
         upcoming = active_campaign_sessions.filter(start_time__gt=now, status='upcoming').order_by('start_time').first()
         if upcoming:
-            return {'has_session': True, 'session_type': 'upcoming', 'session': CampaignSessionDetailSerializer(upcoming).data}
+            return {'has_session': True, 'session_type': 'upcoming', 'session': CampaignSessionDetailSerializer(upcoming, context={'hide_expired_tours': True}).data}
         return {'has_session': False, 'session_type': 'none', 'session': None}
 
     @classmethod

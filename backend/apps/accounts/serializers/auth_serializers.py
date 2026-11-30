@@ -9,6 +9,11 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=6)
     phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
 
+    def validate_phone(self, value):
+        if value and not re.fullmatch(r'0[0-9]{9}', value):
+            raise serializers.ValidationError('Số điện thoại phải gồm 10 số và bắt đầu bằng 0.')
+        return value
+
     def validate(self, attrs):
         # Allow name from 'name' or 'full_name' or 'username'
         resolved_name = attrs.get('name') or attrs.get('full_name') or attrs.get('username') or attrs['email'].split('@')[0]
@@ -65,6 +70,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 
 class UserProfileUpdateSerializer(serializers.Serializer):
+    avatar = serializers.FileField(required=False, write_only=True)
     name = serializers.CharField(max_length=255, required=False)
     phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
     avatar_url = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -101,9 +107,8 @@ class UserProfileUpdateSerializer(serializers.Serializer):
 
     def validate_phone(self, value):
         if value:
-            cleaned = re.sub(r'[\s\-\.\(\)]', '', value)
-            if not re.match(r'^\+?[0-9]{9,15}$', cleaned):
-                raise serializers.ValidationError("Số điện thoại không hợp lệ (cần từ 9 đến 15 chữ số).")
+            if not re.fullmatch(r'0[0-9]{9}', value):
+                raise serializers.ValidationError('Số điện thoại phải gồm 10 số và bắt đầu bằng 0.')
             user = self.context.get('user')
             if user:
                 qs = Users.objects.filter(phone=value).exclude(id=user.id)
@@ -113,9 +118,8 @@ class UserProfileUpdateSerializer(serializers.Serializer):
 
     def validate_emergency_contact_phone(self, value):
         if value:
-            cleaned = re.sub(r'[\s\-\.\(\)]', '', value)
-            if not re.match(r'^\+?[0-9]{9,15}$', cleaned):
-                raise serializers.ValidationError("Số điện thoại liên hệ khẩn cấp không hợp lệ.")
+            if not re.fullmatch(r'0[0-9]{9}', value):
+                raise serializers.ValidationError('Số điện thoại phải gồm 10 số và bắt đầu bằng 0.')
         return value
 
     def validate(self, attrs):

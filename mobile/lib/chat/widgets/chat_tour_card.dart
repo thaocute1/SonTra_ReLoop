@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../tours/pages/tour_detail_page.dart';
 import '../data/chat_repository.dart';
+import '../../tours/pages/tour_vendor_link.dart';
 
 class ChatTourCard extends StatelessWidget {
   const ChatTourCard({super.key, required this.item});
@@ -49,6 +50,7 @@ class ChatTourCard extends StatelessWidget {
                 children: [
                   Text(tour.title,
                       style: Theme.of(context).textTheme.titleMedium),
+                  TourVendorLink(tour: tour),
                   const SizedBox(height: 4),
                   Text(details.join(' · ')),
                   if (tour.description.isNotEmpty) ...[

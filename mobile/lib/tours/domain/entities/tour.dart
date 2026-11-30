@@ -13,6 +13,8 @@ class Tour {
     required this.checkpoints,
     this.schedules = const [],
     this.tourType = 'individual',
+    this.vendor = const {},
+    this.distanceIsEstimate = true,
   });
 
   factory Tour.fromJson(Map<String, dynamic> json) {
@@ -24,6 +26,16 @@ class Tour {
         .toList();
     return Tour(
       id: _int(json['id']),
+      vendor: {
+        'id': json['vendor_id'],
+        'name': json['vendor_name'],
+        'avatar_url': json['vendor_logo_url'] ?? json['vendor_logo'],
+        'phone': json['vendor_phone'],
+        'email': json['vendor_email'],
+        'verified': json['vendor_verified'] == true,
+        'rating': json['vendor_rating'],
+        'total_reviews': json['vendor_total_reviews'],
+      },
       tourType: _string(json['tour_type'], 'individual'),
       title: _string(json['title'], 'Cung đường Sơn Trà'),
       description: _string(json['description']),
@@ -37,6 +49,7 @@ class Tour {
       distanceKm: _double(
         route['total_distance_km'] ?? json['total_distance_km'],
       ),
+      distanceIsEstimate: route['distance_is_estimate'] != false,
       durationHours: _double(json['duration_hours']),
       price: _int(json['price']),
       priceFormatted: _string(json['price_formatted']),
@@ -52,6 +65,7 @@ class Tour {
   }
 
   final int id;
+  final Map<String, dynamic> vendor;
   final String tourType;
   String get tourTypeLabel =>
       const {
@@ -66,6 +80,10 @@ class Tour {
   final String difficulty;
   final String difficultyLabel;
   final double distanceKm;
+  final bool distanceIsEstimate;
+  String get distanceLabel => distanceKm <= 0
+      ? 'Chưa xác định'
+      : '${distanceIsEstimate ? '≈ ' : ''}${distanceKm.toStringAsFixed(2)} km';
   final double durationHours;
   final int price;
   final String priceFormatted;
@@ -108,7 +126,7 @@ class TourSchedule {
   });
 
   factory TourSchedule.fromJson(Map<String, dynamic> json) => TourSchedule(
-        id: Tour._string(json['id']),
+        id: '${json['id'] ?? ''}',
         date: Tour._string(json['departure_date']),
         formattedDate: Tour._string(json['formatted_date']),
         startTime: Tour._string(json['start_time'], '06:00'),

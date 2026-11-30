@@ -45,8 +45,7 @@ class TripRepository {
             await _client.send(request).timeout(const Duration(seconds: 15)))
         .timeout(const Duration(seconds: 15));
     if (response.statusCode >= 500) {
-      throw TripApiException(
-          'Máy chủ đang gặp lỗi. Vui lòng thử lại sau.',
+      throw TripApiException('Máy chủ đang gặp lỗi. Vui lòng thử lại sau.',
           statusCode: response.statusCode);
     }
     Json body = {};
@@ -82,7 +81,10 @@ class TripRepository {
             'at': DateTime.now().toUtc().toIso8601String(),
             'data': body['data']
           }));
-      return records(body['data']).map(Trip.new).toList();
+      return records(body['data'])
+          .map(Trip.new)
+          .where((trip) => !guide || !trip.expiredForGuide)
+          .toList();
     } on TripApiException {
       rethrow;
     } catch (_) {
@@ -93,6 +95,7 @@ class TripRepository {
             24) {
           return records(value['data'])
               .map((v) => Trip({...v, 'cached': true}))
+              .where((trip) => !guide || !trip.expiredForGuide)
               .toList();
         }
         await prefs.remove(key);

@@ -3,15 +3,19 @@ import '../domain/entities/tour.dart';
 import 'tour_map_page.dart';
 import '../../booking/pages/booking_page.dart';
 import '../data/tour_repository.dart';
+import 'tour_vendor_link.dart';
+import '../data/walking_route_repository.dart';
 
 class TourDetailPage extends StatefulWidget {
   const TourDetailPage(
       {super.key,
       required this.tour,
+      this.walkingRepository = const WalkingRouteRepository(),
       this.repository = const TourRepositoryImpl()});
 
   final Tour tour;
   final TourRepositoryImpl repository;
+  final WalkingRouteRepository walkingRepository;
 
   @override
   State<TourDetailPage> createState() => _TourDetailPageState();
@@ -23,11 +27,35 @@ class _TourDetailPageState extends State<TourDetailPage> {
   static const _muted = Color(0xFF718078);
   String? _error;
   late Future<Tour> _tourDetails;
+  String? _selectedScheduleId;
+  late Future<double?> _walkingDistance;
 
   @override
   void initState() {
     super.initState();
     _tourDetails = widget.repository.getTour(widget.tour.id);
+    _walkingDistance = _loadDistance();
+  }
+
+  Future<double?> _loadDistance() async {
+    try {
+      final tour = await _tourDetails;
+      if (!tour.distanceIsEstimate && tour.distanceKm > 0) {
+        return tour.distanceKm;
+      }
+      final checkpoints = [...tour.checkpoints]
+        ..sort((a, b) => a.order.compareTo(b.order));
+      if (checkpoints.length < 2) return null;
+      final route = await widget.walkingRepository.getRouteDetails([
+        for (final point in checkpoints) [point.latitude, point.longitude],
+      ]);
+      final distance = double.tryParse('${route['distance_km']}');
+      return distance != null && distance.isFinite && distance > 0
+          ? distance
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -36,6 +64,16 @@ class _TourDetailPageState extends State<TourDetailPage> {
       future: _tourDetails,
       builder: (context, snapshot) {
         final tour = snapshot.data ?? widget.tour;
+        final schedules = tour.schedules
+            .where((schedule) =>
+                const ['open', 'almost_full'].contains(schedule.status) &&
+                schedule.remainingSlots > 0)
+            .toList()
+          ..sort((a, b) =>
+              '${a.date} ${a.startTime}'.compareTo('${b.date} ${b.startTime}'));
+        final selectedId = schedules.any((s) => s.id == _selectedScheduleId)
+            ? _selectedScheduleId
+            : (schedules.isEmpty ? null : schedules.first.id);
         return Scaffold(
           backgroundColor: const Color(0xFFF8FAF8),
           appBar: AppBar(
@@ -82,9 +120,18 @@ class _TourDetailPageState extends State<TourDetailPage> {
               Text(tour.title,
                   style: const TextStyle(
                       color: _ink, fontSize: 20, fontWeight: FontWeight.w800)),
+              TourVendorLink(tour: tour),
               const SizedBox(height: 12),
               Row(children: [
-                _stat('${tour.distanceKm.toStringAsFixed(1)} km', 'Độ dài'),
+                FutureBuilder<double?>(
+                    future: _walkingDistance,
+                    builder: (context, snapshot) => _stat(
+                        snapshot.connectionState == ConnectionState.waiting
+                            ? 'Đang tính…'
+                            : snapshot.data == null
+                                ? 'Chưa xác định'
+                                : '${snapshot.data!.toStringAsFixed(2)} km',
+                        'Độ dài đi bộ')),
                 _stat('${tour.durationHours.toStringAsFixed(1)} giờ',
                     'Thời gian'),
                 _stat(tour.difficultyLabel, 'Độ khó'),
@@ -123,12 +170,34 @@ class _TourDetailPageState extends State<TourDetailPage> {
                         style:
                             const TextStyle(color: Colors.red, fontSize: 12))),
               const SizedBox(height: 12),
+              if (schedules.isNotEmpty) ...[
+                const Text('Chọn ngày và giờ khởi hành',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final schedule in schedules)
+                    ChoiceChip(
+                      label: Text(
+                          '${schedule.formattedDate.isEmpty ? schedule.date : schedule.formattedDate}\n'
+                          '${schedule.startTime.split(':').take(2).join(':')} – ${schedule.endTime.split(':').take(2).join(':')}\n'
+                          'Còn ${schedule.remainingSlots} chỗ'),
+                      selected: schedule.id == selectedId,
+                      onSelected: (_) =>
+                          setState(() => _selectedScheduleId = schedule.id),
+                    ),
+                ]),
+                const SizedBox(height: 12),
+              ],
               Row(children: [
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => BookingPage(tour: tour))),
+                    onPressed: selectedId == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => BookingPage(
+                                    tour: tour,
+                                    initialScheduleId: selectedId))),
                     style: FilledButton.styleFrom(backgroundColor: _forest),
                     child: const Text('Đặt tour ngay'),
                   ),

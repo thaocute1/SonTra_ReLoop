@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/constants/phone_input.dart';
 
 import '../data/repositories/register_repository_impl.dart';
 import '../data/services/social_auth_service.dart';
@@ -147,16 +149,8 @@ class _RegisterPageState extends State<RegisterPage> {
                       icon: Icons.phone_outlined,
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
-                      validator: (value) {
-                        final phone = (value ?? '')
-                            .trim()
-                            .replaceAll(RegExp(r'[\s\-\.\(\)]'), '');
-                        if (phone.isEmpty) return 'Vui lòng nhập số điện thoại';
-                        if (!RegExp(r'^\+?[0-9]{9,15}$').hasMatch(phone)) {
-                          return 'Số điện thoại cần từ 9 đến 15 chữ số';
-                        }
-                        return null;
-                      },
+                      inputFormatters: PhoneInput.formatters,
+                      validator: (value) => PhoneInput.validate(value),
                       textInputAction: TextInputAction.next,
                     ),
                     const SizedBox(height: 15),
@@ -304,6 +298,7 @@ class _RegisterPageState extends State<RegisterPage> {
     required TextEditingController controller,
     required String? Function(String?) validator,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
     TextCapitalization textCapitalization = TextCapitalization.none,
     TextInputAction? textInputAction,
     bool obscureText = false,
@@ -327,6 +322,7 @@ class _RegisterPageState extends State<RegisterPage> {
           hintLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
           validator: validator,
           keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
           textCapitalization: textCapitalization,
           textInputAction: textInputAction,
           obscureText: obscureText,

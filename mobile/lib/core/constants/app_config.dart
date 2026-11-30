@@ -5,7 +5,8 @@ class Appconfig {
   static const String googleServerClientId =
       '549328711371-3h10tp4lqkb1gpbfb0c8so2ql2gph28i.apps.googleusercontent.com';
 
-  static String get baseUrl => 'http://$ipAddress:$port';
+  static String get baseUrl => const String.fromEnvironment('API_BASE_URL',
+      defaultValue: 'http://$ipAddress:$port');
   static String get apiBaseUrl => '$baseUrl/api/v1';
   static String get accountsBaseUrl => '$apiBaseUrl/accounts';
   static String get toursBaseUrl => '$apiBaseUrl/tours';

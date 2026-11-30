@@ -53,6 +53,11 @@ class ScheduleChatTests(TestCase):
         booking.order.save(update_fields=['payment_status'])
         message, = request(bob, first).data['data']['messages']
         self.assertEqual(message['sender_name'], 'Alice')
+        self.assertEqual(message['sender']['id'], alice.id)
+        self.assertEqual(message['sender']['role'], 'customer')
+        self.assertEqual(message['sender']['avatar_url'], alice.avatar_url)
+        self.assertNotIn('email', message['sender'])
+        self.assertNotIn('phone', message['sender'])
         self.assertEqual(message['content'], 'Hẹn gặp ở điểm tập trung!')
         self.assertFalse(message['is_mine'])
         self.assertEqual(request(bob, first, 'Đã rõ!').status_code, 201)

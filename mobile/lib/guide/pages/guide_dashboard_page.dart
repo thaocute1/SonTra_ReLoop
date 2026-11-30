@@ -4,6 +4,7 @@ import '../data/trip_repository.dart';
 import '../domain/trip.dart';
 import 'guide_profile_page.dart';
 import 'trip_detail_page.dart';
+import 'chat_groups_page.dart';
 
 class GuideDashboardPage extends StatefulWidget {
   const GuideDashboardPage({super.key, this.onLogout, this.guide = true});
@@ -122,6 +123,19 @@ class _GuideDashboardPageState extends State<GuideDashboardPage> {
                     tooltip: 'Đăng xuất'),
             ]),
         body: Column(children: [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Card(
+                  child: ListTile(
+                leading:
+                    const Icon(Icons.forum_outlined, color: Color(0xFF4E7567)),
+                title: const Text('Tin nhắn',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('Xem tất cả nhóm chat của bạn'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const ChatGroupsPage())),
+              ))),
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: Align(

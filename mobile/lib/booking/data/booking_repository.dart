@@ -40,7 +40,8 @@ class BookingRepository {
             body: jsonEncode({'order_id': orderId}))
         .timeout(const Duration(seconds: 30));
     _check(response);
-    final body = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final body = Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
     return Map<String, dynamic>.from(body['data'] as Map);
   }
 
@@ -50,7 +51,8 @@ class BookingRepository {
             headers: AuthSession.headers)
         .timeout(const Duration(seconds: 15));
     _check(response);
-    final body = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final body = Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
     return '${body['payment_status'] ?? 'PENDING'}';
   }
 

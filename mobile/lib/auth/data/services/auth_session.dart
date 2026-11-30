@@ -13,6 +13,7 @@ class AuthSession {
   static String? userEmail;
   static String? userPhone;
   static String? userRole;
+  static String? avatarUrl;
   static final pointsRevision = ValueNotifier<int>(0);
 
   static void notifyPointsChanged() => pointsRevision.value++;
@@ -25,6 +26,7 @@ class AuthSession {
     userEmail = null;
     userPhone = null;
     userRole = null;
+    avatarUrl = null;
   }
 
   static String? start(Map<String, dynamic> response) {
@@ -37,11 +39,16 @@ class AuthSession {
     accessToken = token;
     refreshToken = _text(response['refresh']);
     userId = '${user['id'] ?? user['email']}';
+    updateUser(Map<String, dynamic>.from(user));
+    return userName;
+  }
+
+  static void updateUser(Map<String, dynamic> user) {
+    avatarUrl = _text(user['avatar_url']);
     userName = _text(user['name']);
     userEmail = _text(user['email']);
     userPhone = _text(user['phone']);
     userRole = _text(user['role']);
-    return userName;
   }
 
   static String? _text(dynamic value) =>

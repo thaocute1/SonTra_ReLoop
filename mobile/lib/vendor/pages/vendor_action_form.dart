@@ -100,7 +100,45 @@ class _VendorActionFormState extends State<VendorActionForm> {
                                                         .substring(0, 10);
                                               }
                                             }
-                                          : null,
+                                          : field.key.endsWith('_time')
+                                              ? () async {
+                                                  final parts =
+                                                      _controllers[field.key]!
+                                                          .text
+                                                          .split(':');
+                                                  final hour = int.tryParse(
+                                                          parts.first) ??
+                                                      6;
+                                                  final minute =
+                                                      parts.length > 1
+                                                          ? int.tryParse(
+                                                                  parts[1]) ??
+                                                              0
+                                                          : 0;
+                                                  final selected =
+                                                      await showTimePicker(
+                                                    context: context,
+                                                    initialTime: TimeOfDay(
+                                                        hour: hour.clamp(0, 23),
+                                                        minute: minute.clamp(
+                                                            0, 59)),
+                                                    builder: (context, child) =>
+                                                        MediaQuery(
+                                                            data: MediaQuery.of(
+                                                                    context)
+                                                                .copyWith(
+                                                                    alwaysUse24HourFormat:
+                                                                        true),
+                                                            child: child!),
+                                                  );
+                                                  if (selected != null &&
+                                                      mounted) {
+                                                    _controllers[field.key]!
+                                                            .text =
+                                                        '${selected.hour.toString().padLeft(2, '0')}:${selected.minute.toString().padLeft(2, '0')}';
+                                                  }
+                                                }
+                                              : null,
                                       validator: (v) {
                                         if (v == null || v.trim().isEmpty) {
                                           return 'Vui lòng nhập thông tin';
@@ -117,6 +155,11 @@ class _VendorActionFormState extends State<VendorActionForm> {
                                         if (field.key.endsWith('_date') &&
                                             DateTime.tryParse(v) == null) {
                                           return 'Ngày theo dạng YYYY-MM-DD';
+                                        }
+                                        if (field.key.endsWith('_time') &&
+                                            !RegExp(r'^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$')
+                                                .hasMatch(v.trim())) {
+                                          return 'Giờ theo dạng HH:mm';
                                         }
                                         return null;
                                       })),

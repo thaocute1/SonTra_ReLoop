@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../tours/data/walking_route_repository.dart';
 import '../domain/trip.dart';
 import 'map_tile.dart';
 
@@ -10,27 +12,49 @@ Offset mercator(double lat, double lon) {
       (1 - math.log(math.tan(radians) + 1 / math.cos(radians)) / math.pi) / 2);
 }
 
-class TripMap extends StatelessWidget {
-  const TripMap({super.key, required this.detail}) : previewCheckpoints = null;
-  const TripMap.preview({super.key, required List<Json> checkpoints})
+class TripMap extends StatefulWidget {
+  const TripMap(
+      {super.key,
+      required this.detail,
+      this.repository = const WalkingRouteRepository()})
+      : previewCheckpoints = null;
+  const TripMap.preview(
+      {super.key,
+      required List<Json> checkpoints,
+      this.repository = const WalkingRouteRepository()})
       : detail = null,
         previewCheckpoints = checkpoints;
   final TripDetail? detail;
   final List<Json>? previewCheckpoints;
+  final WalkingRouteRepository repository;
   @override
-  Widget build(BuildContext context) {
+  State<TripMap> createState() => _TripMapState();
+}
+
+class _TripMapState extends State<TripMap> {
+  TripDetail? get detail => widget.detail;
+  List<Json>? get previewCheckpoints => widget.previewCheckpoints;
+  List<Offset> _geometry = [];
+  String? _routeError;
+  bool _routing = false;
+  int _revision = 0;
+
+  List<List<double>> _waypoints() {
     final route = detail?.route ?? <String, dynamic>{};
-    final points = <Offset>[];
+    final points = <List<double>>[];
     void add(dynamic lat, dynamic lng) {
       final a = double.tryParse('$lat'), b = double.tryParse('$lng');
-      if (a != null &&
-          b != null &&
-          a.isFinite &&
-          b.isFinite &&
-          a.abs() <= 90 &&
-          b.abs() <= 180 &&
-          (a != 0 || b != 0)) {
-        points.add(mercator(a, b));
+      if (a == null ||
+          b == null ||
+          !a.isFinite ||
+          !b.isFinite ||
+          a.abs() > 85 ||
+          b.abs() > 180 ||
+          (a == 0 && b == 0)) {
+        return;
+      }
+      if (points.isEmpty || points.last[0] != a || points.last[1] != b) {
+        points.add([a, b]);
       }
     }
 
@@ -39,6 +63,53 @@ class TripMap extends StatelessWidget {
       add(cp['latitude'], cp['longitude']);
     }
     add(route['end_latitude'], route['end_longitude']);
+    return points;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoute();
+  }
+
+  @override
+  void didUpdateWidget(covariant TripMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (jsonEncode(oldWidget.previewCheckpoints ?? oldWidget.detail?.route) !=
+        jsonEncode(widget.previewCheckpoints ?? widget.detail?.route)) {
+      _loadRoute();
+    }
+  }
+
+  Future<void> _loadRoute() async {
+    final revision = ++_revision;
+    final points = _waypoints();
+    _geometry = [];
+    _routeError = null;
+    _routing = points.length >= 2;
+    if (!_routing) return;
+    try {
+      final geometry = await widget.repository.getRoute(points);
+      if (mounted && revision == _revision) {
+        setState(() {
+          _geometry = geometry.map((p) => mercator(p[0], p[1])).toList();
+        });
+      }
+    } catch (_) {
+      if (mounted && revision == _revision) {
+        setState(() {
+          _routeError =
+              'Chưa tìm được lối đi bộ. Kiểm tra checkpoint hoặc thử lại.';
+        });
+      }
+    } finally {
+      if (mounted && revision == _revision) setState(() => _routing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final points = _waypoints().map((p) => mercator(p[0], p[1])).toList();
     final positions = (detail?.positions ?? <Json>[])
         .where((p) => p['payload'] is Map)
         .toList();
@@ -48,7 +119,7 @@ class TripMap extends StatelessWidget {
       locations.add(mercator(double.parse('${data['latitude']}'),
           double.parse('${data['longitude']}')));
     }
-    final all = [...points, ...locations];
+    final all = [...points, ...locations, ..._geometry];
     if (all.isEmpty) {
       return const SizedBox(
           height: 180,
@@ -93,7 +164,7 @@ class TripMap extends StatelessWidget {
                         child: MapTile(zoom: zoom, x: x, y: y)),
                 Positioned.fill(
                     child: CustomPaint(
-                        painter: _RoutePainter(points.map(local).toList()))),
+                        painter: _RoutePainter(_geometry.map(local).toList()))),
                 for (final (i, point) in points.indexed)
                   Positioned(
                       left: local(point).dx - 12,
@@ -113,21 +184,40 @@ class TripMap extends StatelessWidget {
                               'Thành viên ${positions[i]['participant_id'] ?? positions[i]['user_id']}',
                           child: const Icon(Icons.person_pin_circle,
                               color: Colors.deepOrange, size: 30))),
-                const Positioned(
+                Positioned(
                     left: 6,
                     bottom: 4,
                     child: ColoredBox(
                         color: Colors.white,
-                        child: Text('© OpenStreetMap contributors / OSM Deutschland',
+                        child: Text(
+                            '© OpenStreetMap contributors / OSM Deutschland',
                             style: TextStyle(fontSize: 10)))),
-                const Positioned(
+                Positioned(
                     left: 8,
                     top: 8,
                     right: 8,
-                    child: Text(
-                        'Đường nối các checkpoint · không phải chỉ dẫn đường mòn',
-                        style: TextStyle(
-                            fontSize: 11, backgroundColor: Colors.white))),
+                    child: ColoredBox(
+                        color: Colors.white,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                _routing
+                                    ? 'Đang tìm đường đi bộ…'
+                                    : _routeError ??
+                                        'Lộ trình đi bộ theo OpenStreetMap',
+                                style: const TextStyle(fontSize: 11)),
+                            if (_routeError != null)
+                              TextButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      _loadRoute();
+                                    });
+                                  },
+                                  child: const Text('Thử lại')),
+                          ],
+                        ))),
               ]);
             })));
   }

@@ -46,7 +46,7 @@ class RegisterRepositoryImpl implements RegisterRepository {
 
   String _errorMessage(http.Response response) {
     try {
-      final body = jsonDecode(response.body);
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic>) {
         final message = _findMessage(body['error'] ?? body);
         if (message != null) return message;

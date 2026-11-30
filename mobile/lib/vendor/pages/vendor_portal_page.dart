@@ -1,3 +1,4 @@
+import '../../profile/widgets/public_identity.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../chat/pages/chat_sheet.dart';
@@ -730,8 +731,16 @@ class _VendorPortalPageState extends State<VendorPortalPage>
           .toLowerCase()
           .contains(_search.toLowerCase())))
         ExpansionTile(
+            backgroundColor:
+                tour['is_expired'] == true ? const Color(0xFFFFF3E0) : null,
+            collapsedBackgroundColor:
+                tour['is_expired'] == true ? const Color(0xFFFFF3E0) : null,
+            leading: tour['is_expired'] == true
+                ? const Icon(Icons.event_busy, color: Colors.deepOrange)
+                : null,
             title: Text('${tour['title']}'),
-            subtitle: Text('${_money(tour['price'])} • ${tour['status']}'),
+            subtitle: Text(
+                '${_money(tour['price'])} • ${tour['is_expired'] == true ? 'Hết hạn · Đã ẩn với du khách' : tour['status']}'),
             children: [
               Wrap(spacing: 8, children: [
                 TextButton(
@@ -1006,6 +1015,14 @@ class _VendorTripChatPageState extends State<VendorTripChatPage> {
                         ? Colors.green.shade50
                         : null,
                 child: ListTile(
+                    leading: IdentityAvatar(
+                        url: message['sender_avatar_url'] as String?),
+                    onTap: () => showIdentityDetails(context, {
+                          'id': message['sender_id'],
+                          'name': message['sender_name'],
+                          'avatar_url': message['sender_avatar_url'],
+                          'role': message['sender_role'],
+                        }),
                     title: Text('${message['content'] ?? ''}'),
                     subtitle: Text(
                         '${message['sender_name'] ?? ''} • ${message['time_formatted'] ?? ''}')))

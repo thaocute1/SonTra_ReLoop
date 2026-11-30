@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.utils import timezone
+from django.db.models import Q
 from apps.orders.models.order_models import OrderVendors
 from ..models.field_event import TripFieldEvent
 
@@ -24,8 +25,19 @@ class GuideTripService:
         ).select_related('order_item__order_vendor__order')
 
     @staticmethod
+    def visible_schedules(queryset):
+        now = timezone.localtime()
+        return queryset.exclude(status__in=('completed', 'cancelled', 'canceled')).filter(
+            Q(status__in=('in_progress', 'running'))
+            | Q(departure_date__gt=now.date())
+            | Q(departure_date=now.date(), end_time__gt=now.time())
+        )
+
+    @staticmethod
     def assigned_schedules(user_id):
-        return TourSchedules.objects.filter(guide__user_id=user_id).select_related('tour', 'guide')
+        return GuideTripService.visible_schedules(
+            TourSchedules.objects.filter(guide__user_id=user_id)
+        ).select_related('tour', 'guide')
 
     @staticmethod
     def get_assigned_schedule(user_id, schedule_id):

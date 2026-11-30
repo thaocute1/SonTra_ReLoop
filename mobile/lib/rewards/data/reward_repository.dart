@@ -13,7 +13,7 @@ class RewardRepository {
         .get(Uri.parse(Appconfig.rewardsUrl), headers: AuthSession.headers)
         .timeout(const Duration(seconds: 15));
     _check(response);
-    final body = jsonDecode(response.body);
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
     return _maps(body is Map ? body['results'] : body);
   }
 
@@ -22,7 +22,8 @@ class RewardRepository {
         .get(Uri.parse(Appconfig.statsUrl), headers: AuthSession.headers)
         .timeout(const Duration(seconds: 15));
     _check(response);
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    return Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
   }
 
   Future<List<Map<String, dynamic>>> getVouchers() async {
@@ -30,7 +31,7 @@ class RewardRepository {
         .get(Uri.parse(Appconfig.vouchersUrl), headers: AuthSession.headers)
         .timeout(const Duration(seconds: 15));
     _check(response);
-    final body = jsonDecode(response.body);
+    final body = jsonDecode(utf8.decode(response.bodyBytes));
     return _maps(body is Map ? body['results'] : body);
   }
 
@@ -44,7 +45,8 @@ class RewardRepository {
         .timeout(const Duration(seconds: 15));
     _check(response);
     AuthSession.notifyPointsChanged();
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    return Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map);
   }
 
   void _check(http.Response response) {

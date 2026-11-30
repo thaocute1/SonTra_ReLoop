@@ -95,6 +95,8 @@ def search_published_tours(query: str, filters: dict[str, Any] | None = None) ->
             "difficulty_level": tour.get("difficulty_level"),
             "duration_hours": _string_or_none(tour.get("duration_hours")),
             "avg_rating": _string_or_none(tour.get("avg_rating")),
+            "vendor_name": tour.get("vendor_name"),
+            "vendor_logo_url": tour.get("vendor_logo_url"),
         }
         for tour in tours[:MAX_TOUR_RESULTS]
     ]

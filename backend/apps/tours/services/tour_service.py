@@ -275,7 +275,7 @@ class TourService:
             qs = qs.filter(routes__total_distance_km__lte=max_distance_km)
 
         from django.db.models import Case, IntegerField, Value, When
-        qs = qs.select_related("routes").annotate(
+        qs = qs.select_related("vendor", "routes").annotate(
             _quality_penalty=Case(
                 When(total_reviews__gte=3, avg_rating__lt=Decimal("3.50"), then=Value(1)),
                 default=Value(0),
@@ -301,6 +301,7 @@ class TourService:
         duration = getattr(tour_obj, "duration_hours", None)
         rating = getattr(tour_obj, "avg_rating", None)
         description = getattr(tour_obj, "description", None)
+        vendor = getattr(tour_obj, "vendor", None)
         return {
             "id": tour_obj.id,
             "title": tour_obj.title,
@@ -310,6 +311,8 @@ class TourService:
             "difficulty_level": getattr(tour_obj, "difficulty_level", None),
             "duration_hours": str(duration) if duration else None,
             "avg_rating": str(rating) if rating else None,
+            "vendor_name": getattr(vendor, "brand_name", None),
+            "vendor_logo_url": getattr(vendor, "logo_url", None),
         }
 
     @classmethod

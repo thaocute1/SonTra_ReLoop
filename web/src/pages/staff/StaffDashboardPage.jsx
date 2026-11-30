@@ -193,7 +193,7 @@ export const StaffDashboardPage = () => {
             </div>
             <button
               type="button"
-              onClick={() => navigate('/admin/incidents')}
+              onClick={() => navigate('/admin/content?tab=incidents')}
               className="mt-6 flex items-center justify-between text-sm font-bold text-white bg-[#2F5D4A] hover:bg-[#254B3C] px-5 py-3 rounded-xl transition-colors cursor-pointer"
             >
               <span>Mở danh sách sự cố Sơn Trà</span>

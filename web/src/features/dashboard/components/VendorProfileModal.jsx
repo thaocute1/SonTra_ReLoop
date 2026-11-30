@@ -1,5 +1,6 @@
 import React from "react";
 import { BadgeCheck, Mail, Phone, Star, X } from "lucide-react";
+import VendorAvatar from "../../../components/vendor/VendorAvatar";
 
 export default function VendorProfileModal({ vendor, onClose }) {
   if (!vendor) return null;
@@ -40,17 +41,13 @@ export default function VendorProfileModal({ vendor, onClose }) {
 
         <div className="p-5 flex flex-col gap-4">
           <div className="flex items-center gap-3.5">
-            {vendor.vendor_logo_url ? (
-              <img
-                src={vendor.vendor_logo_url}
-                alt={vendor.vendor_name}
-                className="w-14 h-14 rounded-2xl object-cover border border-[var(--sr-border)] shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-2xl bg-[var(--sr-accent-soft)] text-[var(--sr-accent)] font-bold text-lg flex items-center justify-center shrink-0">
-                {initials}
-              </div>
-            )}
+            <VendorAvatar
+              logoUrl={vendor.vendor_logo_url}
+              brandName={vendor.vendor_name}
+              fallbackText={initials}
+              className="w-14 h-14 rounded-2xl bg-[var(--sr-accent-soft)] text-[var(--sr-accent)] font-bold text-lg flex items-center justify-center shrink-0"
+              imgClassName="w-14 h-14 rounded-2xl object-cover border border-[var(--sr-border)] bg-white shrink-0"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-semibold text-[var(--sr-text-primary)] m-0">

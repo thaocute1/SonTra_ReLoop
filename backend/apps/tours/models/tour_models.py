@@ -2,17 +2,82 @@ from django.db import models
 from apps.vendors.models import Vendors
 from apps.accounts.models import Users
 
+class PricingConfig(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    config_key = models.CharField(max_length=100)
+    config_value = models.JSONField()
+    effective_from = models.DateTimeField()
+    description = models.TextField(blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'pricing_config'
+        unique_together = (('config_key', 'effective_from'),)
+
+
+class AllowedRoutes(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=255)
+    difficulty_level = models.CharField(max_length=50, default='easy')
+    season_windows = models.JSONField(default=list)
+    restricted_geofences = models.JSONField(default=list)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'allowed_routes'
+
+
+class CancellationPolicy(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    code = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=255)
+    tour_type = models.CharField(max_length=30, blank=True, null=True)
+    rules = models.JSONField(default=list)
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'cancellation_policy'
+
+
 class Tours(models.Model):
     id = models.BigAutoField(primary_key=True)
     vendor = models.ForeignKey(Vendors, models.DO_NOTHING)
+    tour_code = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    allowed_route = models.ForeignKey(AllowedRoutes, models.DO_NOTHING, blank=True, null=True)
+    cancellation_policy_obj = models.ForeignKey(
+        CancellationPolicy,
+        models.DO_NOTHING,
+        db_column='cancellation_policy_id',
+        blank=True,
+        null=True,
+    )
     title = models.CharField(max_length=255)
     slug = models.CharField(max_length=255, unique=True)
     description = models.TextField(blank=True, null=True)
     cover_image_url = models.TextField(blank=True, null=True)
     images = models.JSONField(default=list)
     price = models.DecimalField(max_digits=12, decimal_places=2)
+    base_price = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    trip_price = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    floor_price = models.DecimalField(max_digits=12, decimal_places=2, default=170000)
     max_capacity = models.IntegerField(default=20)
-    tour_type = models.CharField(max_length=30, default='individual')
+    min_pax = models.IntegerField(default=1)
+    max_pax = models.IntegerField(default=15)
+    min_age = models.IntegerField(default=6)
+    guide_ratio = models.IntegerField(default=15)
+    cutoff_hours = models.IntegerField(default=12)
+    tour_type = models.CharField(max_length=30, default='shared')
     difficulty_level = models.CharField(max_length=50, default='moderate')
     duration_hours = models.DecimalField(max_digits=4, decimal_places=2)
     cancellation_policy = models.JSONField(blank=True, null=True)
@@ -116,13 +181,17 @@ class TourSchedules(models.Model):
     id = models.BigAutoField(primary_key=True)
     tour = models.ForeignKey(Tours, models.DO_NOTHING, related_name='schedules')
     guide = models.ForeignKey('vendors.Guides', models.DO_NOTHING, blank=True, null=True)
+    schedule_code = models.CharField(max_length=120, unique=True, blank=True, null=True)
     departure_date = models.DateField()
     start_time = models.TimeField(default='06:00:00')
     end_time = models.TimeField(default='10:30:00')
+    min_pax = models.IntegerField(default=1)
     max_capacity = models.IntegerField(default=15)
     booked_count = models.IntegerField(default=0)
     price = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
-    status = models.CharField(max_length=50, default='open')  # open, almost_full, full, in_progress, completed, cancelled
+    status = models.CharField(max_length=50, default='open')  # open, full, ready, running, completed, cancelled
+    bqn_notified_at = models.DateTimeField(blank=True, null=True)
+    participants_deadline = models.DateTimeField(blank=True, null=True)
     special_notes = models.TextField(blank=True, null=True)
     actual_started_at = models.DateTimeField(blank=True, null=True)
     actual_ended_at = models.DateTimeField(blank=True, null=True)
@@ -152,6 +221,11 @@ class TourParticipants(models.Model):
     emergency_contact_name = models.TextField(blank=True, null=True)
     emergency_contact_phone = models.TextField(blank=True, null=True)
     special_notes = models.TextField(blank=True, null=True)
+    date_of_birth = models.DateField(blank=True, null=True)
+    age = models.IntegerField(blank=True, null=True)
+    health_confirmed = models.BooleanField(default=False)
+    health_signed_by = models.TextField(blank=True, null=True)
+    health_confirmed_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -28,7 +28,8 @@ function normalizeVendorApplication(item, overrides = {}) {
     hotline: item.phone,
     submitted_at: item.created_at || new Date().toISOString(),
     license_file_name: item.business_license_code ? `${item.business_license_code}.pdf` : 'GPKD_Scan.pdf',
-    logo_file_name: item.logo_url || 'brand_logo.png',
+    logo_url: item.logo_url || '',
+    logo_file_name: item.logo_url ? item.logo_url.split('/').pop() : 'Chưa tải logo',
     ...overrides,
   };
 }
@@ -96,7 +97,20 @@ export const vendorApplicationService = {
     };
 
     try {
-      const res = await api.post('/vendors/register/', payload, { timeout: REQUEST_TIMEOUT_MS });
+      let res;
+      if (formData.logoFile) {
+        const body = new FormData();
+        Object.entries(payload).forEach(([key, value]) => {
+          body.append(key, typeof value === 'boolean' ? String(value) : value);
+        });
+        body.append('logo', formData.logoFile);
+        res = await api.post('/vendors/register/', body, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: REQUEST_TIMEOUT_MS,
+        });
+      } else {
+        res = await api.post('/vendors/register/', payload, { timeout: REQUEST_TIMEOUT_MS });
+      }
       if (res.data && res.data.status === 'success' && res.data.data) {
         return normalizeVendorApplication(res.data.data, {
           legal_representative: payload.brand_name,
@@ -105,7 +119,9 @@ export const vendorApplicationService = {
           scope_of_business: `Dịch vụ lữ hành ${payload.service_type}`,
           service_type: payload.service_type,
           operating_area: payload.operating_area,
-          logo_file_name: 'logo_asset.png',
+          logo_file_name: res.data.data.logo_url
+            ? res.data.data.logo_url.split('/').pop()
+            : (formData.logoFile?.name || 'Chưa tải logo'),
           is_new: true,
         });
       }

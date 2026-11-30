@@ -1,3 +1,4 @@
+import datetime
 import json
 import uuid
 from decimal import Decimal
@@ -6,6 +7,7 @@ from django.db import connection
 from django.utils import timezone
 
 from apps.payments.models import LedgerEntries, PayoutBatches, PayoutTransactions
+from apps.tours.services.pricing_engine import get_active_pricing_config
 from apps.vendors.models.vendor_models import Vendors
 
 
@@ -51,9 +53,20 @@ def _vendor_bank_details(vendor_id):
 def _pending_vendor_groups():
     groups = {}
     totals = dict(gross_amount=0, platform_fee=0, conservation_fund=0, vendor_net_amount=0)
+    cfg = get_active_pricing_config()
+    hold_hours = int(cfg.get('payout_hold_hours', 72))
+    hold_cutoff = timezone.now() - datetime.timedelta(hours=hold_hours)
+
+    reversed_ov_ids = LedgerEntries.objects.filter(entry_type='reversal').values_list('order_vendor_id', flat=True)
     entries = LedgerEntries.objects.filter(
+        entry_type='sale',
         payout_status='recorded',
         order_vendor__order__payment_status='paid',
+        order_vendor__status='completed',
+        order_vendor__completed_at__isnull=False,
+        order_vendor__completed_at__lte=hold_cutoff,
+    ).exclude(
+        order_vendor_id__in=reversed_ov_ids,
     ).exclude(
         order_vendor__status='cancelled',
     ).exclude(

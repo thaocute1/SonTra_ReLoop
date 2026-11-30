@@ -242,6 +242,9 @@ class CustomerReviewAdminService:
                 if clean_note:
                     meta['moderation_note'] = clean_note
                 meta['moderated_at'] = now_str
+                if prev_status != 'approved' and getattr(rev, 'customer', None):
+                    from apps.orders.services.voucher_service import issue_event_voucher
+                    issue_event_voucher(trigger='review_approved', user=rev.customer)
             elif clean_action == 'reject':
                 rev.status = 'rejected'
                 meta['moderation_note'] = clean_note

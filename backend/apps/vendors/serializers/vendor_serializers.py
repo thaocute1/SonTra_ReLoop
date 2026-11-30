@@ -19,6 +19,7 @@ class VendorRegisterSerializer(serializers.Serializer):
     website = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
     business_license_code = serializers.CharField(max_length=100, required=False, allow_blank=True)
     logo_url = serializers.CharField(required=False, allow_blank=True, default='')
+    logo = serializers.FileField(required=False, allow_null=True, write_only=True)
     password = serializers.CharField(max_length=128, required=False, allow_blank=True)
     
     # Cam kết du lịch bền vững & Quỹ bảo tồn ESG
@@ -120,9 +121,40 @@ class VendorCompanyProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Vendors
         fields = (
-            'id', 'brand_name', 'business_license_code', 'phone', 'email', 'account_email',
+            'id', 'brand_name', 'logo_url', 'business_license_code', 'phone', 'email', 'account_email',
             'guides_count', 'status', 'rejection_reason', 'created_at',
         )
+
+
+class VendorCompanyProfileUpdateSerializer(serializers.Serializer):
+    brand_name = serializers.CharField(max_length=255, required=False)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    business_license_code = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    logo_url = serializers.URLField(max_length=1000, required=False, allow_blank=True)
+    logo = serializers.FileField(required=False, allow_null=True, write_only=True)
+    remove_logo = serializers.BooleanField(required=False, default=False, write_only=True)
+
+    def validate_brand_name(self, value):
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise serializers.ValidationError('Tên doanh nghiệp cần ít nhất 2 ký tự.')
+        vendor = self.context.get('vendor')
+        qs = Vendors.objects.filter(brand_name__iexact=cleaned, deleted_at__isnull=True)
+        if vendor is not None:
+            qs = qs.exclude(id=vendor.id)
+        if qs.exists():
+            raise serializers.ValidationError('Tên thương hiệu doanh nghiệp này đã tồn tại.')
+        return cleaned
+
+    def validate_phone(self, value):
+        return value.strip()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_business_license_code(self, value):
+        return value.strip()
 
 
 class VendorGuideSerializer(serializers.ModelSerializer):

@@ -10,7 +10,7 @@ class Vendors(models.Model):
     business_license_code = models.CharField(max_length=100, blank=True, null=True)
     phone = models.CharField(max_length=20, blank=True, null=True)
     email = models.CharField(max_length=255, blank=True, null=True)
-    commission_rate = models.DecimalField(max_digits=5, decimal_places=4, default=0.1000)
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=4, blank=True, null=True)
     avg_rating = models.DecimalField(max_digits=3, decimal_places=2, default=0.00)
     total_reviews = models.IntegerField(default=0)
     status = models.CharField(max_length=50, default='pending_approval')

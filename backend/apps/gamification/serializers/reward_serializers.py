@@ -1,9 +1,18 @@
 from rest_framework import serializers
 from apps.orders.models.order_models import Vouchers, UserVouchers
 from apps.gamification.models.gamification_models import PointsLedger
+from apps.gamification.services.reward_service import RewardService, SYSTEM_AUTO_TYPES
+
 
 class VoucherRewardSerializer(serializers.ModelSerializer):
+    vendor_id = serializers.IntegerField(read_only=True, allow_null=True)
     vendor_name = serializers.SerializerMethodField()
+    applicable_tour_id = serializers.IntegerField(read_only=True, allow_null=True)
+    applicable_tour_title = serializers.SerializerMethodField()
+    min_order_value = serializers.SerializerMethodField()
+    remaining_quantity = serializers.SerializerMethodField()
+    expires_at = serializers.SerializerMethodField()
+    is_system_voucher = serializers.SerializerMethodField()
     type = serializers.SerializerMethodField()
     discount_badge = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
@@ -11,6 +20,15 @@ class VoucherRewardSerializer(serializers.ModelSerializer):
     description = serializers.SerializerMethodField()
     tag = serializers.SerializerMethodField()
     valid_days = serializers.SerializerMethodField()
+    eligibility_status = serializers.SerializerMethodField()
+    is_eligible = serializers.SerializerMethodField()
+    can_claim = serializers.SerializerMethodField()
+    can_use = serializers.SerializerMethodField()
+    eligibility_reason = serializers.SerializerMethodField()
+    condition_summary = serializers.SerializerMethodField()
+    user_owned_count = serializers.SerializerMethodField()
+    user_unused_count = serializers.SerializerMethodField()
+    user_used_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Vouchers
@@ -18,31 +36,86 @@ class VoucherRewardSerializer(serializers.ModelSerializer):
             'id',
             'code',
             'title',
+            'reward_type',
             'discount_amount',
             'discount_percent',
             'points_required',
+            'min_order_value',
+            'quantity_total',
+            'quantity_redeemed',
+            'remaining_quantity',
+            'per_user_limit',
+            'applicable_tour_id',
+            'applicable_tour_title',
+            'vendor_id',
+            'vendor_name',
             'effective_from',
             'effective_to',
+            'expires_at',
             'is_active',
-            'vendor_name',
+            'is_system_voucher',
+            'terms',
             'type',
             'discount_badge',
             'image',
             'pickup_location',
             'description',
             'tag',
-            'valid_days'
+            'valid_days',
+            'eligibility_status',
+            'is_eligible',
+            'can_claim',
+            'can_use',
+            'eligibility_reason',
+            'condition_summary',
+            'user_owned_count',
+            'user_unused_count',
+            'user_used_count',
         ]
+
+    def _get_eval(self, obj):
+        cache = getattr(self, '_eval_cache', None)
+        if cache is None:
+            cache = {}
+            self._eval_cache = cache
+        if obj.id not in cache:
+            ctx = self.context.get('user_voucher_ctx')
+            cache[obj.id] = RewardService.evaluate_voucher_for_user(obj, ctx)
+        return cache[obj.id]
+
+    def get_min_order_value(self, obj):
+        val = getattr(obj, 'min_order_value', None)
+        return float(val) if val is not None else None
+
+    def get_applicable_tour_title(self, obj):
+        tour = getattr(obj, 'applicable_tour', None)
+        return tour.title if tour else None
+
+    def get_remaining_quantity(self, obj):
+        if obj.quantity_total is None:
+            return None
+        return max(0, int(obj.quantity_total) - int(obj.quantity_redeemed or 0))
+
+    def get_expires_at(self, obj):
+        if obj.effective_to:
+            return obj.effective_to.strftime("%d/%m/%Y")
+        return "Không thời hạn"
+
+    def get_is_system_voucher(self, obj):
+        return (getattr(obj, 'reward_type', '') or '') in SYSTEM_AUTO_TYPES
 
     def get_vendor_name(self, obj):
         if obj.vendor and hasattr(obj.vendor, 'brand_name'):
             return obj.vendor.brand_name
-        return "Ban Quản Lý Bán Đảo Sơn Trà"
+        return "Hệ thống Sơn Trà ReLoop"
 
     def get_type(self, obj):
-        if getattr(obj, 'reward_type', '') == 'donation' or (obj.code or '').startswith('DONATE-'):
+        rt = getattr(obj, 'reward_type', '') or ''
+        if rt == 'donation' or (obj.code or '').startswith('DONATE-'):
             return "donation"
-        if (obj.code or '').startswith('GIFT-') or (not obj.discount_percent and not obj.discount_amount):
+        if rt in SYSTEM_AUTO_TYPES:
+            return "system"
+        if rt == 'gift' or (obj.code or '').startswith('GIFT-') or (not obj.discount_percent and not obj.discount_amount):
             return "gift"
         return "voucher"
 
@@ -89,6 +162,8 @@ class VoucherRewardSerializer(serializers.ModelSerializer):
         return None
 
     def get_description(self, obj):
+        if getattr(obj, 'description', None) and str(obj.description).strip():
+            return str(obj.description).strip()
         title_lower = (obj.title or "").lower()
         if "san hô" in title_lower:
             return "Áp dụng cho tour lặn ngắm san hô bảo tồn tại Bãi Nam Sơn Trà. Không áp dụng cùng CTKM khác."
@@ -109,8 +184,18 @@ class VoucherRewardSerializer(serializers.ModelSerializer):
         return obj.title
 
     def get_tag(self, obj):
+        rt = getattr(obj, 'reward_type', '') or ''
+        tag_map = {
+            'welcome': 'Chào thành viên mới',
+            'first_trip': 'Tri ân chuyến đầu',
+            'winback': 'Ưu đãi quay lại',
+            'gift': 'Quà nhận tại trạm',
+            'experience': 'Trải nghiệm xanh',
+        }
+        if rt in tag_map:
+            return tag_map[rt]
         if self.get_type(obj) == "gift":
-            return "Quà Nhận Tại Trạm"
+            return "Quà nhận tại trạm"
         return "Voucher Tour"
 
     def get_valid_days(self, obj):
@@ -118,6 +203,33 @@ class VoucherRewardSerializer(serializers.ModelSerializer):
             delta = (obj.effective_to - obj.effective_from).days
             return max(1, delta)
         return 45
+
+    def get_eligibility_status(self, obj):
+        return self._get_eval(obj)['eligibility_status']
+
+    def get_is_eligible(self, obj):
+        return self._get_eval(obj)['is_eligible']
+
+    def get_can_claim(self, obj):
+        return self._get_eval(obj)['can_claim']
+
+    def get_can_use(self, obj):
+        return self._get_eval(obj)['can_use']
+
+    def get_eligibility_reason(self, obj):
+        return self._get_eval(obj)['eligibility_reason']
+
+    def get_condition_summary(self, obj):
+        return self._get_eval(obj)['condition_summary']
+
+    def get_user_owned_count(self, obj):
+        return self._get_eval(obj)['user_owned_count']
+
+    def get_user_unused_count(self, obj):
+        return self._get_eval(obj)['user_unused_count']
+
+    def get_user_used_count(self, obj):
+        return self._get_eval(obj)['user_used_count']
 
 
 class RedeemRewardRequestSerializer(serializers.Serializer):

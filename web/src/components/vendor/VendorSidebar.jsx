@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarDays, Compass, LayoutDashboard, LogOut, MessageSquare, Settings, Sparkles, Star, TrendingUp, Users, X } from 'lucide-react';
 import logoImg from '../../assets/logo.jpg';
 import { api } from '../../lib/axios';
+import VendorAvatar from './VendorAvatar';
 
 function cachedProfile() {
   try {
@@ -77,7 +78,7 @@ export default function VendorSidebar({ open, onClose, vendorInfo, activeMenu: s
         { id: 'reviews', label: 'Đánh giá 5 sao', icon: Star, path: '/vendor/dashboard?tab=reviews' },
         { id: 'inbox', label: 'Hộp thư', icon: MessageSquare, path: '/vendor/inbox' },
         { id: 'assistant', label: 'REloop Assistant', icon: Sparkles, path: '/vendor/assistant' },
-        { id: 'profile', label: 'Hồ sơ doanh nghiệp', icon: Settings, path: '/vendor/dashboard?profile=1' }
+        { id: 'profile', label: 'Hồ sơ doanh nghiệp', icon: Settings, path: '/vendor/profile' }
       ]
     }
   ];
@@ -177,16 +178,19 @@ export default function VendorSidebar({ open, onClose, vendorInfo, activeMenu: s
         {/* User Profile Card at Bottom of Sidebar (Y chang UserDashboardLayout) */}
         <button
           type="button"
-          aria-haspopup="dialog"
           onClick={() => {
-            navigate('/vendor/dashboard?profile=1');
+            navigate('/vendor/profile');
             onClose();
           }}
           className="flex items-center p-3 rounded-2xl border transition-all gap-3 cursor-pointer group bg-white border-[#C5CCC7] hover:bg-[#DCEBE3]/40 shadow-xs mt-4 text-left motion-hover-lift motion-press"
         >
-          <div className="w-9 h-9 bg-[#DCEBE3] group-hover:bg-[#2F5D4A] group-hover:text-white text-[#2F5D4A] rounded-xl flex items-center justify-center font-bold text-xs shrink-0 font-be-vietnam transition-colors">
-            {profile.avatar_text || 'ST'}
-          </div>
+          <VendorAvatar
+            logoUrl={profile.logo_url}
+            brandName={profile.brand_name}
+            fallbackText={profile.avatar_text || 'ST'}
+            className="w-9 h-9 bg-[#DCEBE3] group-hover:bg-[#2F5D4A] group-hover:text-white text-[#2F5D4A] rounded-xl flex items-center justify-center font-bold text-xs shrink-0 font-be-vietnam transition-colors"
+            imgClassName="w-9 h-9 rounded-xl object-cover bg-white border border-[#C5CCC7] shrink-0"
+          />
           <div className="flex flex-col min-w-0 flex-1">
             <span className="text-[#191C1A] text-xs font-bold truncate font-be-vietnam">
               {profile.brand_name}

@@ -54,11 +54,16 @@ class PayoutTransactions(models.Model):
 
 class LedgerEntries(models.Model):
     id = models.BigAutoField(primary_key=True)
-    order_vendor = models.OneToOneField(OrderVendors, models.DO_NOTHING)
+    order_vendor = models.ForeignKey(OrderVendors, models.DO_NOTHING, related_name='ledger_entries')
+    entry_type = models.CharField(max_length=20, default='sale')
     gross_amount = models.DecimalField(max_digits=12, decimal_places=2)
     platform_fee = models.DecimalField(max_digits=12, decimal_places=2)
     conservation_fund = models.DecimalField(max_digits=12, decimal_places=2)
     vendor_net_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    gateway_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    platform_discount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    rates_snapshot = models.JSONField(blank=True, null=True)
+    reversed_entry = models.ForeignKey('self', models.DO_NOTHING, blank=True, null=True)
     payout_status = models.CharField(max_length=50, default='recorded')
     payout_transaction = models.ForeignKey(PayoutTransactions, models.DO_NOTHING, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -67,6 +72,7 @@ class LedgerEntries(models.Model):
     class Meta:
         managed = False
         db_table = 'ledger_entries'
+        unique_together = (('order_vendor', 'entry_type'),)
 
 
 class ConservationAllocations(models.Model):

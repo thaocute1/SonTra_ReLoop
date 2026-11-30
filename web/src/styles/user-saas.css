@@ -1012,6 +1012,100 @@
   background-color: var(--sr-bg-surface);
 }
 
+/* Shopee-style System Voucher Ticket */
+.sr-voucher-ticket-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 900px) {
+  .sr-voucher-ticket-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sr-voucher-ticket {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  border-radius: var(--sr-radius-md);
+  border: 1px solid var(--sr-border);
+  background-color: var(--sr-bg-surface);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sr-voucher-ticket:hover:not(.is-ineligible) {
+  border-color: var(--sr-accent);
+  box-shadow: 0 6px 20px rgba(31, 61, 43, 0.07);
+}
+
+.sr-voucher-ticket.is-ineligible {
+  opacity: 0.72;
+  background-color: var(--sr-bg-page);
+}
+
+.sr-voucher-stub {
+  position: relative;
+  width: 7.5rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.9rem 0.6rem;
+  text-align: center;
+  background-color: var(--sr-accent);
+  color: #ffffff;
+  border-right: 1.5px dashed rgba(255, 255, 255, 0.45);
+}
+
+.sr-voucher-stub.is-system {
+  background-color: #1f4d36;
+}
+
+.sr-voucher-stub.is-gift {
+  background-color: #8a5a2b;
+}
+
+.sr-voucher-ticket.is-ineligible .sr-voucher-stub {
+  background-color: #9aa59f;
+  border-right-color: rgba(255, 255, 255, 0.5);
+}
+
+.sr-voucher-stub::before,
+.sr-voucher-stub::after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background-color: var(--sr-bg-page);
+  border: 1px solid var(--sr-border);
+}
+
+.sr-voucher-stub::before {
+  top: -7px;
+}
+
+.sr-voucher-stub::after {
+  bottom: -7px;
+}
+
+.sr-voucher-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+}
+
 /* Chat 3-column & AI 2-column */
 .sr-chat-shell {
   display: flex;

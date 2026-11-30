@@ -19,16 +19,38 @@ from ..serializers.reward_serializers import (
 
 class RewardListView(APIView):
     """
-    Public API: Lists all active tour vouchers and on-site eco-gifts available for redemption.
+    Public/Authenticated API: Lists all active system vouchers, point-redemption vouchers,
+    and eco-gifts with per-user Shopee-style eligibility metadata when authenticated.
     """
     permission_classes = [AllowAny]
 
+    _STATUS_ORDER = {
+        'ready_to_use': 0,
+        'eligible_to_claim': 1,
+        'ineligible': 2,
+        'used': 3,
+        'sold_out': 4,
+    }
+
     def get(self, request):
         rewards = RewardService.get_active_rewards()
-        serializer = VoucherRewardSerializer(rewards, many=True)
+        user_ctx = RewardService.build_user_voucher_context(request.user)
+        serializer = VoucherRewardSerializer(
+            rewards,
+            many=True,
+            context={'user_voucher_ctx': user_ctx},
+        )
+        data = list(serializer.data)
+        data.sort(
+            key=lambda item: (
+                self._STATUS_ORDER.get(item.get('eligibility_status'), 9),
+                0 if item.get('is_system_voucher') else 1,
+                int(item.get('points_required') or 0),
+            )
+        )
         return Response({
-            'count': len(serializer.data),
-            'results': serializer.data
+            'count': len(data),
+            'results': data
         }, status=status.HTTP_200_OK)
 
 

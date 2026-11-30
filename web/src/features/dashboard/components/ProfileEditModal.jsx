@@ -219,8 +219,11 @@ export default function ProfileEditModal({ isOpen, onClose, currentUser, onProfi
       const res = await authService.updateProfile(payload);
       setSuccessMsg("Cập nhật hồ sơ thành công!");
       
-      if (onProfileUpdated && res?.user) {
-        onProfileUpdated(res.user);
+      if (res?.user) {
+        window.dispatchEvent(new CustomEvent("user_profile_updated", { detail: res.user }));
+        if (onProfileUpdated) {
+          onProfileUpdated(res.user);
+        }
       }
 
       setTimeout(() => {

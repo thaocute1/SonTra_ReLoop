@@ -209,11 +209,36 @@ export function UserEcoProvider({ children }) {
   const completedTasksCount = tasks.filter(t => t.status === 'completed').length;
   const totalTasksCount = tasks.length;
 
+  const updateUser = useCallback((nextOrUpdater) => {
+    setUser((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      if (!next || typeof next !== 'object') return next;
+      const name = next.name || next.email?.split('@')[0] || prev?.name || 'User';
+      const initials =
+        next.avatarText ||
+        name
+          .split(' ')
+          .filter(Boolean)
+          .map((n) => n[0])
+          .slice(-2)
+          .join('')
+          .toUpperCase() ||
+        'ST';
+      return {
+        ...prev,
+        ...next,
+        name,
+        avatarText: initials,
+        avatarUrl: next.avatarUrl ?? next.avatar_url ?? '',
+      };
+    });
+  }, []);
+
   return (
     <UserEcoContext.Provider
       value={{
         user,
-        setUser,
+        setUser: updateUser,
         ecoStats,
         setEcoStats,
         points: ecoStats.points,

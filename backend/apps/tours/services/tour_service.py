@@ -19,6 +19,16 @@ from ..models.tour_models import (
 )
 from apps.orders.models.order_models import Orders, OrderVendors, OrderItems
 from apps.payments.models.payment_models import LedgerEntries
+from .pricing_engine import (
+    calculate_tour_pricing,
+    get_active_pricing_config,
+)
+from .tour_validation import (
+    generate_schedule_code,
+    generate_tour_code,
+    validate_booking_steps,
+    validate_vendor_tour_creation,
+)
 from .route_utils import calculate_total_route_distance
 from .review_helpers import (
     parse_review_payload,
@@ -415,9 +425,9 @@ class TourService:
         if diff not in ['easy', 'moderate', 'challenging', 'expert']:
             diff = 'moderate'
 
-        tour_type = data.get('tour_type', 'individual')
-        if tour_type not in ['individual', 'family', 'corporate']:
-            tour_type = 'individual'
+        tour_type = data.get('tour_type', 'shared')
+        if tour_type not in ['shared', 'private', 'family', 'group', 'organized']:
+            tour_type = 'shared'
 
         # Checkpoints & Tọa độ bản đồ
         raw_cps = data.get('checkpoints', [])
@@ -461,17 +471,40 @@ class TourService:
         if not vendor:
             raise ValueError('Không tìm thấy hồ sơ đối tác hợp lệ.')
 
+        validated_rules = validate_vendor_tour_creation(vendor, data, checkpoints=checkpoints)
+        existing_count = Tours.objects.filter(
+            tour_type=tour_type,
+            allowed_route=validated_rules['allowed_route'],
+        ).count()
+        session_code = str(data.get('session_code') or 'S').upper()
+        tour_code = data.get('tour_code') or generate_tour_code(
+            tour_type,
+            validated_rules['allowed_route'].code,
+            session_code=session_code,
+            seq=existing_count + 1,
+        )
+
         # Lưu dữ liệu vào PostgreSQL bằng transaction.atomic()
         with transaction.atomic():
             tour_obj = Tours.objects.create(
                 vendor=vendor,
+                tour_code=tour_code,
+                allowed_route=validated_rules['allowed_route'],
                 title=title,
                 slug=slug,
                 description=data.get('description', 'Trải nghiệm khám phá sinh thái bán đảo Sơn Trà.'),
                 cover_image_url=data.get('cover_image_url', 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=800&q=80'),
                 images=data.get('images', []),
-                price=price,
+                price=validated_rules['base_price'],
+                base_price=validated_rules['base_price'],
+                trip_price=Decimal(str(data['trip_price'])) if data.get('trip_price') is not None else None,
+                floor_price=validated_rules['floor_price'],
                 max_capacity=max_capacity,
+                min_pax=validated_rules['min_pax'],
+                max_pax=validated_rules['max_pax'],
+                min_age=validated_rules['min_age'],
+                guide_ratio=validated_rules['guide_ratio'],
+                cutoff_hours=validated_rules['cutoff_hours'],
                 tour_type=tour_type,
                 difficulty_level=diff,
                 duration_hours=duration_hours,
@@ -588,6 +621,8 @@ class TourService:
                     data.get('suspended_reason') or 'Đối tác tạm ngưng nhận khách mới'
                 ).strip()[:500]
                 tour_obj.save(update_fields=['status', 'suspended_at', 'suspended_reason', 'updated_at'])
+                from .schedule_lifecycle import notify_suspended_tour_bookings
+                notify_suspended_tour_bookings(tour_obj, tour_obj.suspended_reason)
                 return cls.get_tour_detail(tour_obj.id)
 
             if action in ('resume', 'reopen'):
@@ -622,7 +657,9 @@ class TourService:
                 tour_obj.duration_hours = Decimal(str(round(dur, 2)))
             if 'difficulty_level' in data and data['difficulty_level'] in ('easy', 'moderate', 'challenging', 'expert'):
                 tour_obj.difficulty_level = data['difficulty_level']
-            if 'tour_type' in data and data['tour_type'] in ('individual', 'family', 'corporate'):
+            if 'tour_code' in data and tour_obj.status == 'published' and data['tour_code'] != tour_obj.tour_code:
+                raise ValueError('Không được thay đổi mã tour sau khi đã duyệt.')
+            if 'tour_type' in data and data['tour_type'] in ('shared', 'private', 'family', 'group', 'organized'):
                 tour_obj.tour_type = data['tour_type']
             if 'cover_image_url' in data and data['cover_image_url']:
                 tour_obj.cover_image_url = str(data['cover_image_url']).strip()
@@ -692,10 +729,13 @@ class TourService:
                 if ov.status != 'confirmed' and ov.order.payment_status != 'paid':
                     raise ValueError('Chỉ có thể xác nhận hoàn thành đối với đơn đã xác nhận / thanh toán.')
                 ov.status = 'completed'
-                ov.save(update_fields=['status', 'updated_at'])
+                ov.completed_at = timezone.now()
+                ov.save(update_fields=['status', 'completed_at', 'updated_at'])
 
         from apps.gamification.services.voucher_campaign_service import VoucherCampaignService
+        from apps.orders.services.voucher_service import issue_event_voucher
         VoucherCampaignService.issue_first_trip_vouchers_if_eligible(customer)
+        issue_event_voucher(trigger='order_completed', user=customer, vendor=ov.vendor)
 
         return {
             'id': ov.id,
@@ -1361,12 +1401,19 @@ class TourService:
             if not guide_obj:
                 raise ValueError('Hướng dẫn viên không thuộc đơn vị tổ chức tour này.')
 
+        schedule_code = (
+            generate_schedule_code(tour_obj.tour_code, dep_date, start_time_val)
+            if getattr(tour_obj, 'tour_code', None)
+            else None
+        )
         sch = TourSchedules.objects.create(
             tour=tour_obj,
             guide=guide_obj,
+            schedule_code=schedule_code,
             departure_date=dep_date,
             start_time=start_time_val,
             end_time=end_time_val,
+            min_pax=int(data.get('min_pax', getattr(tour_obj, 'min_pax', 1) or 1)),
             max_capacity=max_cap,
             booked_count=0,
             price=price_num,
@@ -1502,16 +1549,18 @@ class TourService:
             if not schedule_objs:
                 raise ValueError('Không tìm thấy lịch khởi hành đã chọn cho tour này.')
             for sch in schedule_objs:
-                if sch.status not in BOOKABLE_SCHEDULE_STATUSES:
-                    raise ValueError('Lịch khởi hành này hiện không còn mở nhận đặt chỗ.')
-                cls._validate_departure_time(sch.departure_date, sch.start_time)
-                sch_guests = item_by_sid[sch.id]['adults_count'] + item_by_sid[sch.id]['children_count']
-                if sch.remaining_slots < sch_guests:
-                    dep_label = f"{sch.departure_date.strftime('%d/%m/%Y')} {str(sch.start_time)[:5]}"
-                    raise ValueError(
-                        f"Chuyến khởi hành ({dep_label}) chỉ còn {sch.remaining_slots} chỗ trống, "
-                        f"không đủ cho đoàn {sch_guests} khách!"
-                    )
+                sch_item = item_by_sid[sch.id]
+                validate_booking_steps(
+                    schedule=sch,
+                    tour=tour_obj,
+                    adults_count=sch_item['adults_count'],
+                    children_count=sch_item['children_count'],
+                    participants=booking_data.get('participants'),
+                    health_declared=bool(booking_data.get('health_declared', False)),
+                    expected_price=booking_data.get('expected_total_price'),
+                    current_price=None,
+                    now=timezone.localtime(),
+                )
             schedule_obj = schedule_objs[0]
             num_schedules = len(schedule_objs)
 
@@ -1629,61 +1678,44 @@ class TourService:
                         remaining_flash -= share
             else:
                 schedule_subtotals = []
+                pricing_snapshots = []
                 for sch in schedule_objs:
-                    sch_unit = int(sch.price if sch.price is not None else tour_obj.price)
                     sch_item = item_by_sid[sch.id]
-                    schedule_subtotals.append(
-                        sch_item['adults_count'] * sch_unit + int(sch_item['children_count'] * sch_unit * 0.7)
+                    pricing_res = calculate_tour_pricing(
+                        tour=tour_obj,
+                        adults_count=sch_item['adults_count'],
+                        children_count=sch_item['children_count'],
+                        participants=booking_data.get('participants'),
+                        at_time=now,
                     )
-                unit_price = int(schedule_obj.price if schedule_obj.price is not None else tour_obj.price)
+                    schedule_subtotals.append(int(pricing_res['price_vendor_net']))
+                    pricing_snapshots.append(pricing_res['pricing_snapshot'])
+                unit_price = int(schedule_obj.price if schedule_obj.price is not None else (tour_obj.base_price or tour_obj.price))
                 grand_total = sum(schedule_subtotals)
 
             subtotal_before_discount = grand_total
             voucher_code = (booking_data.get('voucher_code') or '').strip()
+            platform_voucher_code = (booking_data.get('platform_voucher_code') or '').strip()
+            vendor_voucher_code = (booking_data.get('vendor_voucher_code') or '').strip()
             use_points_discount = bool(booking_data.get('use_points_discount'))
-            applied_user_voucher = None
-            voucher_discount = 0
             points_discount = 0
             locked_customer = None
 
-            if voucher_code:
-                from django.db.models import Q
-                from apps.orders.models import UserVouchers
-                voucher_q = Q(voucher__code=voucher_code)
-                if voucher_code.isdigit():
-                    voucher_q = voucher_q | Q(id=int(voucher_code))
-                applied_user_voucher = (
-                    UserVouchers.objects.select_for_update()
-                    .select_related('voucher')
-                    .filter(user=customer, status='unused')
-                    .filter(voucher_q)
-                    .first()
-                )
-                if not applied_user_voucher:
-                    raise ValueError('Mã voucher không hợp lệ hoặc đã được sử dụng.')
-                v_obj = applied_user_voucher.voucher
-                if not getattr(v_obj, 'is_active', True) or getattr(v_obj, 'deleted_at', None) is not None:
-                    raise ValueError('Voucher này hiện không còn hiệu lực.')
-                if getattr(v_obj, 'effective_from', None) and now < v_obj.effective_from:
-                    raise ValueError('Voucher chưa đến thời gian áp dụng.')
-                if getattr(v_obj, 'effective_to', None) and now > v_obj.effective_to:
-                    raise ValueError('Voucher đã hết hạn sử dụng.')
-                if getattr(v_obj, 'applicable_tour_id', None) and v_obj.applicable_tour_id != tour_obj.id:
-                    raise ValueError('Voucher không áp dụng cho tour này.')
-                if getattr(v_obj, 'vendor_id', None) and getattr(tour_obj, 'vendor_id', None) != v_obj.vendor_id:
-                    raise ValueError('Voucher không áp dụng cho nhà cung cấp này.')
-                min_order = getattr(v_obj, 'min_order_value', None)
-                if min_order is not None and Decimal(str(min_order)) > 0 and Decimal(str(subtotal_before_discount)) < Decimal(str(min_order)):
-                    raise ValueError(f'Đơn đặt chưa đạt giá trị tối thiểu {int(Decimal(str(min_order))):,} đ để dùng voucher này.'.replace(',', '.'))
-                if getattr(v_obj, 'discount_percent', None):
-                    voucher_discount = int(round(subtotal_before_discount * int(v_obj.discount_percent) / 100))
-                elif getattr(v_obj, 'discount_amount', None):
-                    voucher_discount = int(Decimal(str(v_obj.discount_amount)))
-                else:
-                    voucher_discount = int(round(subtotal_before_discount * 0.15))
-                applied_user_voucher.status = 'used'
-                applied_user_voucher.used_at = now
-                applied_user_voucher.save(update_fields=['status', 'used_at'])
+            from apps.orders.services.voucher_service import resolve_and_validate_booking_vouchers
+            resolved_vouchers = resolve_and_validate_booking_vouchers(
+                customer=customer,
+                tour_obj=tour_obj,
+                subtotal=subtotal_before_discount,
+                platform_voucher_code=platform_voucher_code,
+                vendor_voucher_code=vendor_voucher_code,
+                legacy_voucher_code=voucher_code,
+                is_flash_sale=bool(campaign_item_obj),
+                device_id=booking_data.get('device_id'),
+                now=now,
+            )
+            platform_uv = resolved_vouchers['platform_user_voucher']
+            vendor_uv = resolved_vouchers['vendor_user_voucher']
+            applied_user_voucher = vendor_uv or platform_uv
 
             if use_points_discount:
                 locked_customer = Users.objects.select_for_update().filter(id=customer.id).first() or customer
@@ -1692,8 +1724,49 @@ class TourService:
                     raise ValueError('Số dư RE-Points không đủ 200 điểm để áp dụng giảm giá.')
                 points_discount = 40000
 
-            total_discount = min(subtotal_before_discount, voucher_discount + points_discount)
-            grand_total = max(0, subtotal_before_discount - total_discount)
+            if not campaign_item_obj and (vendor_uv or platform_uv or points_discount > 0):
+                pricing_res = calculate_tour_pricing(
+                    tour=tour_obj,
+                    adults_count=total_adults,
+                    children_count=total_children,
+                    participants=booking_data.get('participants'),
+                    vendor_voucher=resolved_vouchers['vendor_voucher'],
+                    platform_voucher=resolved_vouchers['platform_voucher'],
+                    eco_points_discount=Decimal(points_discount),
+                    at_time=now,
+                )
+                price_vendor_net = int(pricing_res['price_vendor_net'])
+                platform_discount = int(pricing_res['platform_discount'])
+                voucher_discount = int(pricing_res['vendor_discount'] + pricing_res['platform_voucher_discount'])
+                total_discount = int(pricing_res['vendor_discount'] + platform_discount)
+                grand_total = int(pricing_res['amount_due'])
+                pricing_snapshots = [pricing_res['pricing_snapshot']] * num_schedules
+            else:
+                from apps.tours.services.pricing_engine import _compute_voucher_discount, round_vnd
+                v_disc = int(_compute_voucher_discount(resolved_vouchers['vendor_voucher'], Decimal(subtotal_before_discount)))
+                price_vendor_net = max(0, subtotal_before_discount - v_disc)
+                p_disc = int(_compute_voucher_discount(resolved_vouchers['platform_voucher'], Decimal(price_vendor_net)))
+                platform_discount = min(price_vendor_net, p_disc + points_discount)
+                voucher_discount = v_disc + p_disc
+                total_discount = min(subtotal_before_discount, v_disc + platform_discount)
+                grand_total = max(0, price_vendor_net - platform_discount)
+
+            # Tính đặt cọc 30% (group) hoặc 30-50% (organized) nếu khách chọn pay_deposit
+            deposit_percent = None
+            deposit_amount = None
+            if bool(booking_data.get('pay_deposit')) and tour_obj.tour_type in ('group', 'organized'):
+                req_pct = booking_data.get('deposit_percent')
+                if tour_obj.tour_type == 'group':
+                    deposit_percent = Decimal('30')
+                else:
+                    pct_val = Decimal(str(req_pct)) if req_pct is not None else Decimal('30')
+                    if pct_val < Decimal('30') or pct_val > Decimal('50'):
+                        raise ValueError('Tour đoàn tổ chức (organized) chỉ hỗ trợ mức cọc từ 30% đến 50%.')
+                    deposit_percent = pct_val
+                deposit_amount = (Decimal(grand_total) * deposit_percent / Decimal('100')).quantize(Decimal('1'))
+                charge_amount = int(deposit_amount)
+            else:
+                charge_amount = grand_total
 
             esg_fund_contribution = int(grand_total * 0.10)
             vendor_payout = grand_total - esg_fund_contribution
@@ -1711,12 +1784,14 @@ class TourService:
             rand_code = random.randint(100000, 999999)
             customer_name = booking_data.get('customer_name', customer.name)
             customer_phone = booking_data.get('customer_phone', customer.phone)
+            active_cfg = get_active_pricing_config(at_time=now)
+            hold_mins = int(active_cfg.get('hold_minutes', 15))
             order = Orders.objects.create(
                 customer=customer,
                 order_code=f"ORD-2026-TK{rand_code}",
-                grand_total=Decimal(grand_total),
+                grand_total=Decimal(charge_amount),
                 payment_status='pending',
-                expires_at=timezone.now() + datetime.timedelta(minutes=15) if payment_method in ('paypal', 'payos', 'vnpay') else None,
+                expires_at=timezone.now() + datetime.timedelta(minutes=hold_mins) if payment_method in ('paypal', 'payos', 'vnpay') else None,
                 shipping_address={
                     'payment_method': payment_method,
                     'customer_name': customer_name,
@@ -1738,14 +1813,23 @@ class TourService:
             ov_extra = {}
             if applied_user_voucher is not None:
                 ov_extra['user_voucher'] = applied_user_voucher
+            if platform_uv is not None:
+                ov_extra['platform_user_voucher'] = platform_uv
+            if vendor_uv is not None:
+                ov_extra['vendor_user_voucher'] = vendor_uv
             if total_discount > 0:
                 ov_extra['discount_amount'] = Decimal(total_discount)
+            if deposit_percent is not None:
+                ov_extra['deposit_percent'] = deposit_percent
+                ov_extra['deposit_amount'] = deposit_amount
             order_vendor = OrderVendors.objects.create(
                 order=order,
                 vendor=tour_obj.vendor,
                 guide=assigned_guide,
                 scheduled_date=dep_date,
                 subtotal=Decimal(grand_total),
+                price_vendor_net=Decimal(price_vendor_net),
+                platform_discount=Decimal(platform_discount),
                 status='waiting_payment',
                 **ov_extra,
             )
@@ -1798,6 +1882,11 @@ class TourService:
                     quantity=sch_guests_count,
                     unit_price=Decimal(sch_unit_price),
                     price_at_sale_time=Decimal(item_allocations[idx]),
+                    pricing_snapshot=(
+                        pricing_snapshots[idx]
+                        if (not campaign_item_obj and idx < len(pricing_snapshots))
+                        else {'flash_sale_breakdown': flash_breakdown}
+                    ),
                 )
                 if raw_guest_details and len(raw_guest_details) == total_tickets:
                     sch_guests = raw_guest_details[participant_offset:participant_offset + sch_guests_count]

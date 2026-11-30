@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/axios";
 import NotificationBell from "../components/notifications/NotificationBell";
-import { VendorCompanyProfile } from "../pages/vendor/VendorCompanyProfile";
+import VendorAvatar from "../components/vendor/VendorAvatar";
 import { VENDOR_LABELS } from "../constants/labels";
 import { useSidebarCollapse } from "../hooks/useSidebarCollapse";
 import { SidebarRailTooltip } from "../components/ui/SaasPrimitives";
@@ -36,7 +36,7 @@ function readCachedProfile() {
 export default function VendorDashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { collapsed, toggleCollapsed, tooltip, showTooltip, hideTooltip } = useSidebarCollapse(
     "sr_vendor_sidebar_collapsed"
@@ -49,8 +49,13 @@ export default function VendorDashboardLayout() {
     ...readCachedProfile(),
   }));
 
-  const profileOpen = searchParams.get("profile") === "1";
   const currentTab = searchParams.get("tab");
+
+  useEffect(() => {
+    if (searchParams.get("profile") === "1") {
+      navigate("/vendor/profile", { replace: true });
+    }
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,16 +84,8 @@ export default function VendorDashboardLayout() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [sidebarOpen]);
 
-  const closeProfile = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("profile");
-    setSearchParams(next, { replace: true });
-  };
-
   const openProfile = () => {
-    const next = new URLSearchParams(searchParams);
-    next.set("profile", "1");
-    setSearchParams(next);
+    navigate("/vendor/profile");
   };
 
   const handleLogout = () => {
@@ -108,7 +105,7 @@ export default function VendorDashboardLayout() {
   const isDashboardRoot =
     pathname.endsWith("/dashboard") || pathname === "/vendor" || pathname === "/partner";
 
-  const activeKey = profileOpen
+  const activeKey = pathname.includes("/profile")
     ? "profile"
     : isDashboardRoot
       ? currentTab === "guides"
@@ -140,7 +137,7 @@ export default function VendorDashboardLayout() {
     { id: "reviews", label: "Đánh giá", icon: Star, path: "/vendor/dashboard?tab=reviews" },
     { id: "inbox", label: "Hộp thư điều hành", icon: MessageSquare, path: "/vendor/inbox" },
     { id: "assistant", label: "REloop Assistant", icon: Sparkles, path: "/vendor/assistant" },
-    { id: "profile", label: "Hồ sơ doanh nghiệp", icon: Settings, path: `${pathname}?profile=1` },
+    { id: "profile", label: "Hồ sơ doanh nghiệp", icon: Settings, path: "/vendor/profile" },
   ];
 
   const mobileTabs = [
@@ -297,7 +294,6 @@ export default function VendorDashboardLayout() {
 
           <button
             type="button"
-            aria-haspopup="dialog"
             aria-label="Mở hồ sơ doanh nghiệp"
             onMouseEnter={(e) =>
               showTooltip(`${vendorInfo.brand_name} · ${vendorInfo.status_label || VENDOR_LABELS.ROLE_LABEL}`, e.currentTarget)
@@ -313,9 +309,11 @@ export default function VendorDashboardLayout() {
             }}
             className="sr-sidebar-user"
           >
-            <span className="sr-avatar" aria-hidden="true">
-              {initials}
-            </span>
+            <VendorAvatar
+              logoUrl={vendorInfo.logo_url}
+              brandName={vendorInfo.brand_name}
+              fallbackText={initials}
+            />
             <span className="sr-user-meta">
               <span className="sr-user-name">{vendorInfo.brand_name}</span>
               <span className="sr-user-pts">
@@ -379,6 +377,7 @@ export default function VendorDashboardLayout() {
           <Outlet
             context={{
               vendorInfo,
+              setVendorInfo,
               globalSearch,
               setGlobalSearch,
               openProfile,
@@ -406,7 +405,6 @@ export default function VendorDashboardLayout() {
         })}
       </nav>
 
-      {profileOpen && <VendorCompanyProfile onClose={closeProfile} />}
       <SidebarRailTooltip tooltip={tooltip} />
     </div>
   );

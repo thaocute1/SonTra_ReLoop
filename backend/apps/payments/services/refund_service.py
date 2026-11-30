@@ -358,9 +358,31 @@ def process_admin_refund(order_vendor_id, decision, admin_note='', amount_vnd=No
             ov.order.payment_status = 'refunded'
             ov.order.save(update_fields=['payment_status', 'updated_at'])
 
-        LedgerEntries.objects.filter(order_vendor=ov).exclude(payout_status='paid').update(
-            payout_status='on_hold'
-        )
+        # Ghi bút toán đảo khi hoàn tiền, không sửa hoặc xóa dòng gốc (Mục 4)
+        sale_entry = LedgerEntries.objects.filter(
+            order_vendor=ov,
+            entry_type='sale',
+        ).first()
+        if sale_entry:
+            LedgerEntries.objects.get_or_create(
+                order_vendor=ov,
+                entry_type='reversal',
+                defaults={
+                    'gross_amount': sale_entry.gross_amount,
+                    'platform_fee': sale_entry.platform_fee,
+                    'conservation_fund': Decimal('0'),  # Loại khỏi quỹ bảo tồn
+                    'vendor_net_amount': sale_entry.vendor_net_amount,
+                    'gateway_fee': sale_entry.gateway_fee,
+                    'platform_discount': sale_entry.platform_discount,
+                    'rates_snapshot': {
+                        **(sale_entry.rates_snapshot or {}),
+                        'reversed': True,
+                        'excluded_from_conservation': True,
+                    },
+                    'reversed_entry': sale_entry,
+                    'payout_status': 'on_hold',
+                },
+            )
 
         if paid_tx_id:
             locked_tx = PaymentTransactions.objects.select_for_update().filter(pk=paid_tx_id).first()

@@ -8,6 +8,7 @@ class Users(models.Model):
     email = models.CharField(max_length=255, blank=True, null=True)
     password_hash = models.CharField(max_length=255, blank=True, null=True)
     phone = models.CharField(max_length=20, unique=True, blank=True, null=True)
+    phone_verified_at = models.DateTimeField(blank=True, null=True)
     avatar_url = models.TextField(blank=True, null=True)
     date_of_birth = models.DateField(blank=True, null=True)
     height_cm = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)

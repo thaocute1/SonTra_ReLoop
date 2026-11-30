@@ -24,7 +24,6 @@ const ReLoopAssistantPage = lazy(() => import('../features/dashboard/pages/ReLoo
 
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'))
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'))
-const AdminIncidentsPage = lazy(() => import('../pages/admin/AdminIncidentsPage'))
 const FundAllocationPage = lazy(() => import('../pages/admin/FundAllocationPage'))
 const VendorApprovalsPage = lazy(() => import('../pages/admin/VendorApprovalsPage'))
 const TourReviewPage = lazy(() => import('../pages/admin/TourReviewPage'))
@@ -46,6 +45,7 @@ const VendorBookingsPage = lazy(() => import('../pages/vendor/VendorBookingsPage
 const VendorExperiencesPage = lazy(() => import('../pages/vendor/VendorExperiencesPage'))
 const VendorInboxPage = lazy(() => import('../pages/vendor/VendorInboxPage'))
 const VendorAssistantPage = lazy(() => import('../pages/vendor/VendorAssistantPage'))
+const VendorCompanyProfile = lazy(() => import('../pages/vendor/VendorCompanyProfile'))
 
 import AdminLayout from '../layouts/AdminLayout'
 import UserDashboardLayout from '../layouts/UserDashboardLayout'
@@ -114,6 +114,8 @@ export default function AppRoutes() {
           <Route path="/partner/inbox" element={<VendorInboxPage />} />
           <Route path="/vendor/assistant" element={<VendorAssistantPage />} />
           <Route path="/partner/assistant" element={<VendorAssistantPage />} />
+          <Route path="/vendor/profile" element={<VendorCompanyProfile />} />
+          <Route path="/partner/profile" element={<VendorCompanyProfile />} />
           <Route path="/vendor/routes" element={<Navigate to="/vendor/experiences?view=routes" replace />} />
           <Route path="/partner/routes" element={<Navigate to="/partner/experiences?view=routes" replace />} />
           <Route path="/vendor" element={<Navigate to="/vendor/dashboard" replace />} />
@@ -158,7 +160,7 @@ export default function AppRoutes() {
         <Route element={<AdminLayout />}>
           {/* 1. TỔNG QUAN & BẢO TỒN */}
           <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-          <Route path="/admin/incidents" element={<AdminIncidentsPage />} />
+          <Route path="/admin/incidents" element={<Navigate to="/admin/content?tab=incidents" replace />} />
           <Route path="/admin/fund-allocation" element={<FundAllocationPage />} />
           
           {/* 2. ĐỐI TÁC & DOANH THU */}

@@ -5,6 +5,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from common.permissions import IsBQL, IsVendorOrBQL
 from ..models import Guides, Vendors
 from ..serializers.vendor_serializers import (
@@ -12,12 +13,14 @@ from ..serializers.vendor_serializers import (
     VendorApplicationListSerializer,
     VendorApplicationDetailSerializer,
     VendorCompanyProfileSerializer,
+    VendorCompanyProfileUpdateSerializer,
     VendorReviewActionSerializer,
     VendorGuideSerializer,
     GuideTeammateSerializer,
     VendorGuideCreateSerializer,
 )
 from ..services.vendor_service import VendorService
+from ..services.vendor_logo import delete_vendor_logo, save_vendor_logo
 from ..services.guide_service import VendorGuideService
 from ..services.vendor_finance import DEFAULT_REVENUE_PERIOD, REVENUE_PERIODS
 
@@ -28,6 +31,7 @@ class VendorRegisterView(APIView):
     Endpoint công khai tiếp nhận hồ sơ đăng ký đối tác từ Cổng Đối tác
     """
     permission_classes = [permissions.AllowAny]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
         serializer = VendorRegisterSerializer(data=request.data)
@@ -43,15 +47,32 @@ class VendorRegisterView(APIView):
                 "errors": serializer.errors
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        data = dict(serializer.validated_data)
+        logo_file = data.pop('logo', None)
+        saved_logo_url = None
+
         try:
-            vendor = VendorService.register_vendor(serializer.validated_data)
+            if logo_file is not None:
+                saved_logo_url = save_vendor_logo(logo_file)
+                data['logo_url'] = saved_logo_url
+            vendor = VendorService.register_vendor(data)
             response_serializer = VendorApplicationDetailSerializer(vendor)
             return Response({
                 "status": "success",
                 "message": "Hồ sơ đối tác đã được gửi thành công và đang chờ Ban Quản Lý thẩm định.",
                 "data": response_serializer.data
             }, status=status.HTTP_201_CREATED)
+        except ValidationError as exc:
+            if saved_logo_url:
+                delete_vendor_logo(saved_logo_url)
+            detail = exc.detail[0] if isinstance(exc.detail, (list, tuple)) and exc.detail else str(exc.detail)
+            return Response({
+                "status": "error",
+                "message": str(detail),
+            }, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
+            if saved_logo_url:
+                delete_vendor_logo(saved_logo_url)
             msg = f"Lỗi khi lưu hồ sơ vào cơ sở dữ liệu: {str(e)}" if getattr(settings, 'DEBUG', False) else "Lỗi hệ thống khi lưu hồ sơ đối tác."
             return Response({
                 "status": "error",
@@ -185,8 +206,9 @@ class VendorApplicationReviewView(APIView):
 
 class VendorCompanyProfileView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
-    def get(self, request):
+    def _get_vendor(self, request):
         if request.user.role != 'vendor_admin':
             raise PermissionDenied('Tài khoản không có quyền truy cập cổng đối tác.')
         vendor = Vendors.objects.filter(
@@ -194,7 +216,71 @@ class VendorCompanyProfileView(APIView):
         ).select_related('user').annotate(guides_count=Count('guides')).first()
         if vendor is None:
             raise PermissionDenied('Tài khoản chưa có hồ sơ đối tác.')
+        return vendor
+
+    def get(self, request):
+        vendor = self._get_vendor(request)
         return Response({'status': 'success', 'data': VendorCompanyProfileSerializer(vendor).data})
+
+    def patch(self, request):
+        vendor = self._get_vendor(request)
+        serializer = VendorCompanyProfileUpdateSerializer(
+            data=request.data,
+            context={'vendor': vendor},
+        )
+        if not serializer.is_valid():
+            detail_parts = []
+            for msgs in serializer.errors.values():
+                text = msgs[0] if isinstance(msgs, (list, tuple)) and msgs else str(msgs)
+                detail_parts.append(str(text))
+            return Response({
+                'status': 'error',
+                'message': ' '.join(detail_parts).strip() or 'Dữ liệu cập nhật không hợp lệ.',
+                'errors': serializer.errors,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        data = dict(serializer.validated_data)
+        logo_file = data.pop('logo', None)
+        remove_logo = data.pop('remove_logo', False)
+        old_logo_url = vendor.logo_url or ''
+        new_logo_url = None
+
+        try:
+            if logo_file is not None:
+                new_logo_url = save_vendor_logo(logo_file)
+                vendor.logo_url = new_logo_url
+            elif remove_logo:
+                vendor.logo_url = ''
+            elif data.get('logo_url'):
+                vendor.logo_url = data['logo_url']
+
+            for field in ('brand_name', 'phone', 'email', 'business_license_code'):
+                if field in data:
+                    setattr(vendor, field, data[field])
+
+            vendor.save()
+        except ValidationError as exc:
+            if new_logo_url:
+                delete_vendor_logo(new_logo_url)
+            detail = exc.detail[0] if isinstance(exc.detail, (list, tuple)) and exc.detail else str(exc.detail)
+            return Response({'status': 'error', 'message': str(detail)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            if new_logo_url:
+                delete_vendor_logo(new_logo_url)
+            raise
+
+        if (new_logo_url or remove_logo or data.get('logo_url')) and old_logo_url and old_logo_url != vendor.logo_url:
+            delete_vendor_logo(old_logo_url)
+
+        vendor.guides_count = Guides.objects.filter(vendor_id=vendor.id).count()
+        return Response({
+            'status': 'success',
+            'message': 'Đã cập nhật hồ sơ doanh nghiệp.',
+            'data': VendorCompanyProfileSerializer(vendor).data,
+        })
+
+    def put(self, request):
+        return self.patch(request)
 
 
 class VendorGuidesView(APIView):

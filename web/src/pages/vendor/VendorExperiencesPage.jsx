@@ -43,9 +43,17 @@ const CREATE_DIFFICULTY_OPTIONS = [
 ];
 
 const TOUR_TYPE_OPTIONS = [
-  { value: "individual", label: "Cá nhân" },
-  { value: "family", label: "Gia đình" },
-  { value: "corporate", label: "Doanh nghiệp" },
+  { value: "shared", label: "A. Ghép đoàn (6–15 khách)" },
+  { value: "private", label: "B. Riêng (1–3 khách)" },
+  { value: "family", label: "C. Gia đình (2–6 khách)" },
+  { value: "group", label: "D. Nhóm bạn (10–15 khách)" },
+  { value: "organized", label: "E. Đoàn tổ chức (từ 16 khách)" },
+];
+
+const ALLOWED_ROUTE_OPTIONS = [
+  { value: "TS", label: "TS – Tiên Sa – Suối Ôm – Đỉnh Bàn Cờ" },
+  { value: "BB", label: "BB – Đỉnh Bàn Cờ – Bãi Bắc" },
+  { value: "CD", label: "CD – Ngã ba Bãi Bắc – Cây Đa Di sản" },
 ];
 
 const TIME_SLOT_OPTIONS = [
@@ -107,7 +115,7 @@ export const VendorExperiencesPage = () => {
     description: "",
     price: 450000,
     max_capacity: 15,
-    tour_type: "individual",
+    tour_type: "shared",
     difficulty_level: "moderate",
     duration_hours: 4.5,
   });
@@ -137,9 +145,13 @@ export const VendorExperiencesPage = () => {
   const [newTourForm, setNewTourForm] = useState({
     title: "",
     description: "",
-    price: 450000,
+    price: 230000,
+    floor_price: 170000,
+    min_pax: 6,
     max_capacity: 15,
-    tour_type: "individual",
+    min_age: 6,
+    tour_type: "shared",
+    route_code: "TS",
     difficulty_level: "moderate",
     duration_hours: 4.5,
     cover_image_url:
@@ -336,8 +348,14 @@ export const VendorExperiencesPage = () => {
         newTourForm.description ||
         "Trải nghiệm trekking sinh thái bán đảo Sơn Trà cùng hướng dẫn viên địa phương.",
       price: Number(newTourForm.price),
+      base_price: Number(newTourForm.price),
+      floor_price: Number(newTourForm.floor_price || 170000),
+      min_pax: Number(newTourForm.min_pax || 1),
+      max_pax: Number(newTourForm.max_capacity || 15),
+      min_age: Number(newTourForm.min_age || 6),
       max_capacity: Number(newTourForm.max_capacity),
-      tour_type: newTourForm.tour_type || "individual",
+      tour_type: newTourForm.tour_type || "shared",
+      route_code: newTourForm.route_code || "TS",
       difficulty_level: newTourForm.difficulty_level,
       duration_hours: Number(newTourForm.duration_hours),
       cover_image_url: newTourForm.cover_image_url,
@@ -361,7 +379,13 @@ export const VendorExperiencesPage = () => {
         fetchTours();
       }
     } catch (err) {
-      showToast(extractErrorMessage(err, "Không thể tạo trải nghiệm. Vui lòng thử lại."));
+      const errData = err?.response?.data;
+      if (errData?.code) {
+        const fieldHint = errData.field ? ` (${errData.field})` : "";
+        showToast(`[${errData.code}] ${errData.message}${fieldHint}`);
+      } else {
+        showToast(extractErrorMessage(err, "Không thể tạo trải nghiệm. Vui lòng thử lại."));
+      }
       return;
     }
     setCreateModalOpen(false);
@@ -396,7 +420,7 @@ export const VendorExperiencesPage = () => {
       description: tour.description || "",
       price: Number(tour.price || 450000),
       max_capacity: Number(tour.max_capacity || 15),
-      tour_type: tour.tour_type || "individual",
+      tour_type: tour.tour_type || "shared",
       difficulty_level: tour.difficulty_level || "moderate",
       duration_hours: Number(tour.duration_hours || 4.5),
     });
@@ -413,7 +437,7 @@ export const VendorExperiencesPage = () => {
         description: editTourForm.description,
         price: Number(editTourForm.price),
         max_capacity: Number(editTourForm.max_capacity),
-        tour_type: editTourForm.tour_type || "individual",
+        tour_type: editTourForm.tour_type || "shared",
         difficulty_level: editTourForm.difficulty_level,
         duration_hours: Number(editTourForm.duration_hours),
       });
@@ -1006,8 +1030,70 @@ export const VendorExperiencesPage = () => {
                         label=""
                         value={newTourForm.tour_type}
                         options={TOUR_TYPE_OPTIONS}
+                        onChange={(val) => {
+                          const paxDefaults = {
+                            shared: { min_pax: 6, max_capacity: 15 },
+                            private: { min_pax: 1, max_capacity: 3 },
+                            family: { min_pax: 2, max_capacity: 6, difficulty_level: "easy" },
+                            group: { min_pax: 10, max_capacity: 15 },
+                            organized: { min_pax: 16, max_capacity: 30 },
+                          };
+                          setNewTourForm({
+                            ...newTourForm,
+                            tour_type: val,
+                            ...(paxDefaults[val] || {}),
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="sr-field">
+                      <span className="sr-field-label">Tuyến được phép (Sơn Trà)</span>
+                      <SaasSelect
+                        label=""
+                        value={newTourForm.route_code}
+                        options={ALLOWED_ROUTE_OPTIONS}
                         onChange={(val) =>
-                          setNewTourForm({ ...newTourForm, tour_type: val })
+                          setNewTourForm({ ...newTourForm, route_code: val })
+                        }
+                      />
+                    </div>
+                    <div className="sr-field">
+                      <label className="sr-field-label" htmlFor="exp-floor-price">Giá sàn (VNĐ/khách)</label>
+                      <input
+                        id="exp-floor-price"
+                        type="number"
+                        step="1000"
+                        min="170000"
+                        className="sr-input"
+                        value={newTourForm.floor_price}
+                        onChange={(e) =>
+                          setNewTourForm({ ...newTourForm, floor_price: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="sr-field">
+                      <label className="sr-field-label" htmlFor="exp-min-pax">Số khách tối thiểu</label>
+                      <input
+                        id="exp-min-pax"
+                        type="number"
+                        min="1"
+                        className="sr-input"
+                        value={newTourForm.min_pax}
+                        onChange={(e) =>
+                          setNewTourForm({ ...newTourForm, min_pax: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="sr-field">
+                      <label className="sr-field-label" htmlFor="exp-min-age">Tuổi tối thiểu</label>
+                      <input
+                        id="exp-min-age"
+                        type="number"
+                        min="6"
+                        className="sr-input"
+                        value={newTourForm.min_age}
+                        onChange={(e) =>
+                          setNewTourForm({ ...newTourForm, min_age: e.target.value })
                         }
                       />
                     </div>

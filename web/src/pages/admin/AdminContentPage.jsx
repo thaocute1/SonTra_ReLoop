@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   FileText, 
   Calendar, 
@@ -30,9 +31,17 @@ import {
 import { api } from '../../lib/axios';
 import { realtimeBus } from '../../lib/realtimeBus';
 import { PageHeader, SaasSelect } from '../../components/ui/SaasPrimitives';
+import AdminIncidentsPage from './AdminIncidentsPage';
+
+const VALID_TABS = new Set(['moderation', 'alerts', 'campaigns', 'incidents']);
 
 export default function AdminContentPage() {
-  const [activeTab, setActiveTab] = useState('moderation'); // 'moderation' | 'alerts' | 'campaigns'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = VALID_TABS.has(searchParams.get('tab'))
+    ? searchParams.get('tab')
+    : 'moderation';
+  const [activeTab, setActiveTab] = useState(initialTab); // 'moderation' | 'alerts' | 'campaigns' | 'incidents'
+  const [incidentPendingCount, setIncidentPendingCount] = useState(0);
   const [alerts, setAlerts] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -52,6 +61,36 @@ export default function AdminContentPage() {
       return () => clearTimeout(timer);
     }
   }, [toastNotification]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (VALID_TABS.has(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams, activeTab]);
+
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    if (nextTab === 'moderation') {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab: nextTab }, { replace: true });
+    }
+  };
+
+  useEffect(() => {
+    const fetchIncidentCount = async () => {
+      try {
+        const res = await api.get('/cms-chatbot/incidents/admin/');
+        setIncidentPendingCount(Number(res.data?.pending_count ?? 0));
+      } catch {
+        // Keep current count on transient failure
+      }
+    };
+    fetchIncidentCount();
+    window.addEventListener('incidents-updated', fetchIncidentCount);
+    return () => window.removeEventListener('incidents-updated', fetchIncidentCount);
+  }, []);
 
   // Derived Metrics (Calculated instantly in 0ms without server request)
   const moderationMetrics = useMemo(() => {
@@ -321,15 +360,15 @@ export default function AdminContentPage() {
   return (
     <div className="sr-page">
       <PageHeader
-        title="Tin tức, sự kiện & kiểm duyệt"
-        subtitle="Kiểm duyệt bài đăng cộng đồng, phát hành cảnh báo thực địa BQL và quản lý chiến dịch dọn rác Sơn Trà."
+        title="Tin tức, sự kiện & sự cố"
+        subtitle="Kiểm duyệt bài đăng cộng đồng, phát hành cảnh báo BQL, chiến dịch dọn rác và điều phối sự cố thực địa."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="sr-segment-group" role="group" aria-label="Phân mục nội dung">
               <button
                 type="button"
                 aria-pressed={activeTab === 'moderation'}
-                onClick={() => setActiveTab('moderation')}
+                onClick={() => handleTabChange('moderation')}
                 className={`sr-segment-btn inline-flex items-center gap-1.5 ${
                   activeTab === 'moderation' ? 'is-selected' : ''
                 }`}
@@ -340,7 +379,7 @@ export default function AdminContentPage() {
               <button
                 type="button"
                 aria-pressed={activeTab === 'alerts'}
-                onClick={() => setActiveTab('alerts')}
+                onClick={() => handleTabChange('alerts')}
                 className={`sr-segment-btn inline-flex items-center gap-1.5 ${
                   activeTab === 'alerts' ? 'is-selected' : ''
                 }`}
@@ -351,7 +390,7 @@ export default function AdminContentPage() {
               <button
                 type="button"
                 aria-pressed={activeTab === 'campaigns'}
-                onClick={() => setActiveTab('campaigns')}
+                onClick={() => handleTabChange('campaigns')}
                 className={`sr-segment-btn inline-flex items-center gap-1.5 ${
                   activeTab === 'campaigns' ? 'is-selected' : ''
                 }`}
@@ -359,22 +398,35 @@ export default function AdminContentPage() {
                 <Recycle size={13} aria-hidden="true" />
                 <span>Chiến dịch dọn rác ({campaigns.length})</span>
               </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === 'incidents'}
+                onClick={() => handleTabChange('incidents')}
+                className={`sr-segment-btn inline-flex items-center gap-1.5 ${
+                  activeTab === 'incidents' ? 'is-selected' : ''
+                }`}
+              >
+                <ShieldAlert size={13} aria-hidden="true" />
+                <span>Báo cáo sự cố ({incidentPendingCount})</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                fetchData();
-                fetchModerationData();
-              }}
-              className="sr-btn sr-btn-sm sr-btn-secondary"
-              title="Làm mới"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-              <span>Làm mới</span>
-            </button>
+            {activeTab !== 'incidents' && (
+              <button
+                type="button"
+                onClick={() => {
+                  fetchData();
+                  fetchModerationData();
+                }}
+                className="sr-btn sr-btn-sm sr-btn-secondary"
+                title="Làm mới"
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+                <span>Làm mới</span>
+              </button>
+            )}
 
-            {activeTab !== 'moderation' && (
+            {(activeTab === 'alerts' || activeTab === 'campaigns') && (
               <button
                 type="button"
                 onClick={() => setShowModal(true)}
@@ -715,6 +767,8 @@ export default function AdminContentPage() {
           ))}
         </div>
       )}
+
+      {activeTab === 'incidents' && <AdminIncidentsPage embedded />}
 
       {/* 3. Modal Create Alert or Campaign */}
       {showModal && (

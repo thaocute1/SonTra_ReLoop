@@ -37,7 +37,7 @@ const PAGE_TITLES = {
   "/admin/reviews": "Kiểm duyệt & giám sát đánh giá",
   "/admin/payouts": "Đối soát & payout",
   "/admin/reports": "Báo cáo & thống kê",
-  "/admin/content": "Tin tức & sự kiện",
+  "/admin/content": "Tin tức, sự kiện & sự cố",
   "/admin/campaigns": "Chiến dịch & giờ vàng",
   "/admin/vouchers": "Quản lý Voucher",
   "/admin/users": "Quản lý tài khoản",
@@ -95,7 +95,10 @@ export default function AdminLayout() {
 
         if (totalCount === 0 || pendingCount === 0) {
           setHasUnreadIncidents(false);
-        } else if (location.pathname === "/admin/incidents") {
+        } else if (
+          location.pathname === "/admin/incidents" ||
+          (location.pathname === "/admin/content" && location.search.includes("tab=incidents"))
+        ) {
           setHasUnreadIncidents(false);
           if (latestIncident) {
             localStorage.setItem("admin_last_read_incident_id", String(latestIncident.id));
@@ -184,7 +187,6 @@ export default function AdminLayout() {
           ? [{ label: "Trạm kiểm lâm (Staff)", path: "/staff/dashboard", icon: LayoutDashboard }]
           : []),
         { label: "Tổng quan", path: "/admin/dashboard", icon: LayoutDashboard },
-        { label: "Báo cáo sự cố", path: "/admin/incidents", icon: AlertTriangle, hasDot: hasUnreadIncidents },
         { label: "Quỹ bảo tồn", path: "/admin/fund-allocation", icon: ShieldCheck },
       ],
     },
@@ -202,7 +204,7 @@ export default function AdminLayout() {
       title: "Nội dung & Hệ thống",
       items: [
         { label: "Nhiệm vụ xanh", path: "/admin/missions/review", icon: ShieldCheck },
-        { label: "Tin tức & Sự kiện", path: "/admin/content", icon: FileText },
+        { label: "Tin tức, Sự kiện & Sự cố", path: "/admin/content", icon: FileText, hasDot: hasUnreadIncidents },
         { label: "Chiến dịch & Giờ vàng", path: "/admin/campaigns", icon: Zap },
         { label: "Quản lý Voucher", path: "/admin/vouchers", icon: Ticket },
         ...(isSystemAdmin ? [{ label: "Quản lý tài khoản", path: "/admin/users", icon: Users }] : []),
@@ -213,7 +215,7 @@ export default function AdminLayout() {
 
   const mobileTabs = [
     { id: "dashboard", label: "Tổng quan", icon: LayoutDashboard, path: userRole === "staff" ? "/staff/dashboard" : "/admin/dashboard" },
-    { id: "incidents", label: "Sự cố", icon: AlertTriangle, path: "/admin/incidents" },
+    { id: "incidents", label: "Sự cố", icon: AlertTriangle, path: "/admin/content?tab=incidents" },
     { id: "tours", label: "Duyệt tour", icon: Compass, path: "/admin/tours" },
     ...(isSystemAdmin ? [{ id: "payouts", label: "Đối soát", icon: Wallet, path: "/admin/payouts" }] : []),
     { id: "reports", label: "Báo cáo", icon: TrendingUp, path: "/admin/reports" },
@@ -279,7 +281,7 @@ export default function AdminLayout() {
                       onBlur={hideTooltip}
                       onClick={() => {
                         setSidebarOpen(false);
-                        if (item.path === "/admin/incidents") {
+                        if (item.path === "/admin/content" || item.path === "/admin/incidents") {
                           markIncidentsAsRead();
                         }
                       }}

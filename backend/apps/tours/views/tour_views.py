@@ -149,6 +149,11 @@ class VendorTourListView(APIView):
         try:
             new_tour = TourService.create_vendor_tour(vendor.id, serializer.validated_data)
         except ValueError as exc:
+            if hasattr(exc, 'to_dict'):
+                return Response(
+                    {'status': 'error', **exc.to_dict()},
+                    status=getattr(exc, 'status_code', status.HTTP_400_BAD_REQUEST),
+                )
             return Response({'status': 'error', 'message': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
@@ -308,6 +313,12 @@ class TourBookingCreateView(APIView):
                 "data": booking
             }, status=status.HTTP_201_CREATED)
         except ValueError as ve:
+            if hasattr(ve, 'to_dict'):
+                return Response({
+                    "status": "error",
+                    **ve.to_dict(),
+                    "data": getattr(ve, 'payload', {}),
+                }, status=getattr(ve, 'status_code', status.HTTP_400_BAD_REQUEST))
             if getattr(ve, 'code', None) == 'FLASH_SALE_PRICE_CHANGED':
                 return Response({
                     "status": "error",

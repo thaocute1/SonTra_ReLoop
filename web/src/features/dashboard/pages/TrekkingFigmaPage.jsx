@@ -23,6 +23,7 @@ import { PageHeader, SaasSelect } from "../../../components/ui/SaasPrimitives";
 import { resolveTrailImage } from "../../../utils/trailImages";
 import { trackBookingComplete } from "../../../utils/analytics";
 import VendorProfileModal from "../components/VendorProfileModal";
+import VendorAvatar from "../../../components/vendor/VendorAvatar";
 
 const DEFAULT_TRAIL_IMAGE = "/images/trails/dinh-ban-co.jpg";
 
@@ -180,16 +181,11 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     if (!sch) return;
     const key = String(sch.id);
     setPriceChangeConflict(null);
-    setSelectedSchedules((prev) => {
-      const exists = prev.some((s) => String(s.id) === key);
-      if (exists) {
-        return prev.filter((s) => String(s.id) !== key);
-      }
-      setScheduleCounts((counts) =>
-        counts[key] ? counts : { ...counts, [key]: { adults: 1, children: 0 } }
-      );
-      return [...prev, sch];
-    });
+    setScheduleCounts((counts) =>
+      counts[key] ? counts : { ...counts, [key]: { adults: 1, children: 0 } }
+    );
+    setSelectedSchedules([sch]);
+    setScheduleDropdownOpen(false);
   };
   const [bookingForm, setBookingForm] = useState({
     customer_name: "",
@@ -198,6 +194,9 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     pickup_location: "Trung tâm Đà Nẵng",
     special_notes: "",
   });
+  const [healthDeclared, setHealthDeclared] = useState(false);
+  const [payDeposit, setPayDeposit] = useState(false);
+  const [depositPercent, setDepositPercent] = useState(30);
   const [bookingError, setBookingError] = useState("");
   const [priceChangeConflict, setPriceChangeConflict] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -205,7 +204,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   const [payosOpen, setPayosOpen] = useState(false);
 
   const [myVouchers, setMyVouchers] = useState([]);
-  const [selectedVoucherCode, setSelectedVoucherCode] = useState("");
+  const [selectedVoucherCode, setSelectedVoucherCode] = useState(() => searchParams.get("voucher") || "");
   const [voucherPickerOpen, setVoucherPickerOpen] = useState(false);
   const [usePointsDiscount, setUsePointsDiscount] = useState(false);
   const [tourReviews, setTourReviews] = useState([]);
@@ -249,6 +248,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
   const [remindedSlots, setRemindedSlots] = useState([]);
   const [flashLayout, setFlashLayout] = useState("grid");
   const [vendorModalTarget, setVendorModalTarget] = useState(null);
+  const [expandedVendorKey, setExpandedVendorKey] = useState(null);
   const [liveFlashToast, setLiveFlashToast] = useState("");
   const [flashPulse, setFlashPulse] = useState(false);
   const [livePriceAlert, setLivePriceAlert] = useState(null);
@@ -681,6 +681,57 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     return filtered;
   }, [tours, globalSearch, flashOnly, filter, sortBy]);
 
+  const vendorGroups = useMemo(() => {
+    const groupsMap = new Map();
+    visibleTours.forEach((tour) => {
+      const key =
+        tour.vendor_id != null
+          ? `vendor-${tour.vendor_id}`
+          : `name-${(tour.vendor_name || "Đơn vị tổ chức").trim().toLowerCase()}`;
+      if (!groupsMap.has(key)) {
+        const name = tour.vendor_name || "Đơn vị tổ chức";
+        const initials = name
+          .split(" ")
+          .filter(Boolean)
+          .map((w) => w[0])
+          .slice(0, 2)
+          .join("")
+          .toUpperCase();
+        groupsMap.set(key, {
+          key,
+          vendor_id: tour.vendor_id,
+          vendor_name: name,
+          initials: initials || "ĐV",
+          vendor_logo_url: tour.vendor_logo_url || null,
+          vendor_verified: Boolean(tour.vendor_verified),
+          vendor_rating: Number(tour.vendor_rating || 0),
+          vendor_total_reviews: Number(tour.vendor_total_reviews || 0),
+          sampleTour: tour,
+          tours: [],
+          totalRemainingSlots: 0,
+          minPrice: Infinity,
+        });
+      }
+      const group = groupsMap.get(key);
+      if (!group.vendor_logo_url && tour.vendor_logo_url) {
+        group.vendor_logo_url = tour.vendor_logo_url;
+      }
+      if (!group.vendor_verified && tour.vendor_verified) {
+        group.vendor_verified = true;
+      }
+      group.tours.push(tour);
+      group.totalRemainingSlots += Number(tour.remaining_slots || 0);
+      const price = Number(tour.promo_price || 0);
+      if (price > 0 && price < group.minPrice) {
+        group.minPrice = price;
+      }
+    });
+    return Array.from(groupsMap.values()).map((g) => ({
+      ...g,
+      minPrice: g.minPrice === Infinity ? 0 : g.minPrice,
+    }));
+  }, [visibleTours]);
+
   const isLiveFlash = flashData?.session_type === "live";
   const isUpcomingFlash = flashData?.session_type === "upcoming";
   const isEndedFlash = flashData?.session_type === "ended";
@@ -871,6 +922,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     try {
       let data = receipt;
       if (!data) {
+        const activeVoucherSource = activeVoucher?.funding_source || (activeVoucher?.vendor_id ? "vendor" : "platform");
         const response = await api.post("/orders/booking/", {
           tour_id: selected.id,
           schedule_id: selectedSchedules[0].id,
@@ -887,6 +939,14 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           campaign_item_id: selected.campaign_item_id,
           expected_total_price: expectedTotalPrice,
           voucher_code: activeVoucherValid ? selectedVoucherCode : undefined,
+          platform_voucher_code:
+            activeVoucherValid && activeVoucherSource !== "vendor" ? selectedVoucherCode : undefined,
+          vendor_voucher_code:
+            activeVoucherValid && activeVoucherSource === "vendor" ? selectedVoucherCode : undefined,
+          health_declared: healthDeclared,
+          pay_deposit: Boolean(payDeposit && ["group", "organized"].includes(selected.tour_type)),
+          deposit_percent:
+            payDeposit && selected.tour_type === "organized" ? Number(depositPercent) : undefined,
           use_points_discount: Boolean(usePointsDiscount && points >= 200),
         });
         data = response.data?.status === "success" ? response.data.data : response.data;
@@ -920,7 +980,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
     } catch (error) {
       if (
         error?.response?.status === 409 &&
-        error?.response?.data?.code === "FLASH_SALE_PRICE_CHANGED"
+        ["FLASH_SALE_PRICE_CHANGED", "PRICE_CHANGED"].includes(error?.response?.data?.code)
       ) {
         const conflictData = error.response.data.data || {};
         setPriceChangeConflict({
@@ -952,9 +1012,14 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
           tour_id: selected?.id,
         });
       } else {
-        setBookingError(
-          extractErrorMessage(error, "Không thể tạo đơn đặt tour. Vui lòng kiểm tra đăng nhập và thử lại.")
-        );
+        const errData = error?.response?.data;
+        if (errData?.code) {
+          setBookingError(`[${errData.code}] ${errData.message}`);
+        } else {
+          setBookingError(
+            extractErrorMessage(error, "Không thể tạo đơn đặt tour. Vui lòng kiểm tra đăng nhập và thử lại.")
+          );
+        }
       }
     } finally {
       setSubmitting(false);
@@ -1679,10 +1744,8 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                   Chọn chuyến khởi hành
                 </span>
                 {schedules.length > 1 && (
-                  <span className="text-[11px] text-[var(--sr-accent)] font-medium">
-                    {selectedSchedules.length > 1
-                      ? `Đã chọn ${selectedSchedules.length} chuyến`
-                      : "Có thể chọn nhiều chuyến"}
+                  <span className="text-[11px] text-[var(--sr-text-muted)]">
+                    Chọn 1 khung giờ
                   </span>
                 )}
               </div>
@@ -1723,7 +1786,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                   {scheduleDropdownOpen && (
                     <div
                       role="listbox"
-                      aria-multiselectable="true"
+                      aria-multiselectable="false"
                       className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl border border-[var(--sr-border-strong)] bg-[var(--sr-bg-surface)] shadow-lg max-h-60 overflow-y-auto p-1.5 flex flex-col gap-1"
                     >
                       {schedules.map((sch) => {
@@ -1743,7 +1806,7 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <span
-                                className={`inline-flex items-center justify-center w-4 h-4 rounded border shrink-0 ${
+                                className={`inline-flex items-center justify-center w-4 h-4 rounded-full border shrink-0 ${
                                   isActive
                                     ? "bg-[var(--sr-accent)] border-[var(--sr-accent)] text-white"
                                     : "border-[var(--sr-border-strong)] bg-transparent"
@@ -2194,6 +2257,47 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
                   <span className="sr-tabular">-{money(pointsDiscount)}</span>
                 </div>
               )}
+              {["group", "organized"].includes(selected.tour_type) && (
+                <div className="rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-page)] p-2.5 text-xs space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-[var(--sr-text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={payDeposit}
+                      onChange={(e) => setPayDeposit(e.target.checked)}
+                    />
+                    <span>
+                      Đặt cọc trước ({selected.tour_type === "group" ? "30%" : `${depositPercent}%`})
+                    </span>
+                  </label>
+                  {payDeposit && selected.tour_type === "organized" && (
+                    <div className="flex items-center gap-2">
+                      <span>Mức cọc (30%–50%):</span>
+                      <input
+                        type="number"
+                        min={30}
+                        max={50}
+                        value={depositPercent}
+                        onChange={(e) => setDepositPercent(Math.min(50, Math.max(30, Number(e.target.value) || 30)))}
+                        className="w-16 rounded border border-[var(--sr-border)] px-2 py-0.5 text-xs"
+                      />
+                      <span>%</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <label className="flex items-start gap-2 rounded-lg border border-[var(--sr-border)] bg-[var(--sr-bg-page)] p-2.5 text-xs text-[var(--sr-text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={healthDeclared}
+                  onChange={(e) => setHealthDeclared(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Tôi xác nhận tất cả thành viên trong đoàn đủ sức khỏe tham gia trekking (người lớn ký thay trẻ em).
+                </span>
+              </label>
+
               <div className="flex items-baseline justify-between pt-2 border-t border-[var(--sr-border)]">
                 <span className="text-sm font-semibold">Tổng thanh toán</span>
                 <span className="text-xl font-semibold sr-tabular">{money(finalTotal)}</span>
@@ -2715,9 +2819,16 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
         </section>
       )}
 
-      {/* Spacious All-Tours Table */}
+      {/* Vendor-Grouped All-Tours Accordion */}
       <section className="flex flex-col gap-3 pt-5 border-t border-[var(--sr-border)]">
-        <h2 className="sr-h2">Tất cả tuyến đang mở đặt chỗ</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="sr-h2 m-0">Tất cả tuyến đang mở đặt chỗ</h2>
+          {!loadingTours && !toursError && visibleTours.length > 0 && (
+            <span className="text-xs text-[var(--sr-text-muted)]">
+              {vendorGroups.length} đơn vị · {visibleTours.length} tuyến · Bấm vào đơn vị để xem các tour
+            </span>
+          )}
+        </div>
         {loadingTours ? (
           <div className="sr-surface" role="status">
             Đang tải danh sách tuyến trekking...
@@ -2736,77 +2847,173 @@ export default function TrekkingFigmaPage({ flashOnly = false }) {
         ) : visibleTours.length === 0 ? (
           <div className="sr-surface">Không tìm thấy tuyến trekking phù hợp với bộ lọc.</div>
         ) : (
-          <div className="sr-table-wrap">
-            <table className="sr-table">
-              <caption className="sr-only">Danh sách tuyến trekking tại Sơn Trà</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Tuyến đường và đơn vị</th>
-                  <th scope="col">Đánh giá</th>
-                  <th scope="col" className="sr-hide-mobile">Độ khó</th>
-                  <th scope="col" className="sr-hide-mobile">Cự ly / Thời gian</th>
-                  <th scope="col" className="sr-hide-mobile">Trạng thái</th>
-                  <th scope="col">Giá / người</th>
-                  <th scope="col">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleTours.map((tour) => (
-                  <tr key={tour.id}>
-                    <td className="font-medium text-[var(--sr-text-primary)]">
-                      <div>{tour.title}</div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-normal text-[var(--sr-text-muted)]">
-                        <button
-                          type="button"
-                          onClick={() => setVendorModalTarget(tour)}
-                          className="inline-flex items-center gap-1 text-[var(--sr-text-secondary)] hover:underline bg-transparent border-0 p-0 cursor-pointer"
-                        >
-                          <span>{tour.vendor_name}</span>
-                          {tour.vendor_verified && (
-                            <BadgeCheck size={12} className="text-emerald-600" aria-label="Đã xác minh" />
+          <div className="flex flex-col gap-3">
+            {vendorGroups.map((group) => {
+              const isExpanded = expandedVendorKey === group.key;
+              return (
+                <div
+                  key={group.key}
+                  className={`rounded-2xl border bg-[var(--sr-surface)] overflow-hidden transition-colors ${
+                    isExpanded ? "border-[var(--sr-accent)]" : "border-[var(--sr-border)]"
+                  }`}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpandedVendorKey((prev) => (prev === group.key ? null : group.key))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setExpandedVendorKey((prev) => (prev === group.key ? null : group.key));
+                      }
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--sr-bg-page)] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <VendorAvatar
+                        logoUrl={group.vendor_logo_url}
+                        brandName={group.vendor_name}
+                        fallbackText={group.initials}
+                        className="w-11 h-11 rounded-xl bg-[var(--sr-accent-soft)] text-[var(--sr-accent)] font-bold text-sm flex items-center justify-center shrink-0 border border-[var(--sr-border)]"
+                        imgClassName="w-11 h-11 rounded-xl object-cover border border-[var(--sr-border)] bg-white shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            title="Xem thông tin đơn vị"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVendorModalTarget(group.sampleTour);
+                            }}
+                            className="text-sm font-semibold text-[var(--sr-text-primary)] hover:text-[var(--sr-accent)] hover:underline truncate bg-transparent border-0 p-0 cursor-pointer text-left"
+                          >
+                            {group.vendor_name}
+                          </button>
+                          {group.vendor_verified && (
+                            <BadgeCheck
+                              size={14}
+                              className="text-emerald-600 shrink-0"
+                              aria-label="Đã xác minh"
+                            />
                           )}
-                        </button>
-                        <span>· {tour.tour_type_label}</span>
-                        <span>· Tối đa {tour.max_capacity} khách</span>
-                        <span>· Khởi hành: {tour.next_departure}</span>
+                          <span className="inline-flex items-center rounded-full border border-[var(--sr-border-strong)] bg-[var(--sr-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--sr-accent-ink)]">
+                            {group.tours.length} tuyến
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--sr-text-muted)]">
+                          {group.vendor_total_reviews > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-[var(--sr-text-secondary)]">
+                              <Star size={12} className="text-amber-500 fill-amber-400" aria-hidden="true" />
+                              {group.vendor_rating.toFixed(1)} ({group.vendor_total_reviews})
+                            </span>
+                          ) : (
+                            <span>Đối tác đã duyệt</span>
+                          )}
+                          <span>· Còn {group.totalRemainingSlots} chỗ trống</span>
+                          {group.minPrice > 0 && <span>· Từ {money(group.minPrice)}</span>}
+                        </div>
                       </div>
-                    </td>
-                    <td className="sr-tabular text-xs">
-                      {tour.total_reviews > 0 ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-[var(--sr-text-primary)]">
-                          <Star size={13} className="text-amber-500 fill-amber-400" aria-hidden="true" />
-                          <span>{tour.avg_rating.toFixed(1)}</span>
-                          <span className="font-normal text-[var(--sr-text-muted)]">({tour.total_reviews})</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full border border-[var(--sr-border-strong)] bg-[var(--sr-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--sr-accent-ink)]">
-                          Tuyến mới · Đã duyệt BQL
-                        </span>
-                      )}
-                    </td>
-                    <td className="sr-hide-mobile">{tour.difficulty_label || "Trung bình"}</td>
-                    <td className="sr-hide-mobile sr-tabular">
-                      {tour.distance} km · {tour.duration_hours} giờ
-                    </td>
-                    <td className="sr-hide-mobile text-[var(--sr-accent)] font-medium">
-                      Còn {tour.remaining_slots} chỗ
-                    </td>
-                    <td className="font-semibold text-[var(--sr-text-primary)] sr-tabular">
-                      {money(tour.promo_price)}
-                    </td>
-                    <td>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
                       <button
                         type="button"
-                        className="sr-btn sr-btn-secondary sr-btn-sm"
-                        onClick={() => openDetail(tour)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVendorModalTarget(group.sampleTour);
+                        }}
+                        className="sr-btn sr-btn-secondary sr-btn-sm shrink-0"
                       >
-                        Chi tiết
+                        Hồ sơ đơn vị
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <span className="sr-hide-mobile text-xs font-medium text-[var(--sr-accent)]">
+                        {isExpanded ? "Thu gọn" : `Xem ${group.tours.length} tour`}
+                      </span>
+                      <span
+                        className={`w-7 h-7 rounded-lg border border-[var(--sr-border)] flex items-center justify-center text-[var(--sr-text-secondary)] transition-transform ${
+                          isExpanded ? "rotate-180 bg-[var(--sr-accent-soft)]" : ""
+                        }`}
+                      >
+                        <ChevronDown size={15} aria-hidden="true" />
+                      </span>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-[var(--sr-border)] sr-table-wrap rounded-none border-x-0 border-b-0">
+                      <table className="sr-table">
+                        <caption className="sr-only">
+                          Danh sách tuyến trekking của {group.vendor_name}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Tuyến đường</th>
+                            <th scope="col">Đánh giá</th>
+                            <th scope="col" className="sr-hide-mobile">Độ khó</th>
+                            <th scope="col" className="sr-hide-mobile">Cự ly / Thời gian</th>
+                            <th scope="col" className="sr-hide-mobile">Trạng thái</th>
+                            <th scope="col">Giá / người</th>
+                            <th scope="col">Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.tours.map((tour) => (
+                            <tr key={tour.id}>
+                              <td className="font-medium text-[var(--sr-text-primary)]">
+                                <div>{tour.title}</div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs font-normal text-[var(--sr-text-muted)]">
+                                  <span>{tour.tour_type_label}</span>
+                                  <span>· Tối đa {tour.max_capacity} khách</span>
+                                  <span>· Khởi hành: {tour.next_departure}</span>
+                                </div>
+                              </td>
+                              <td className="sr-tabular text-xs">
+                                {tour.total_reviews > 0 ? (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--sr-text-primary)]">
+                                    <Star size={13} className="text-amber-500 fill-amber-400" aria-hidden="true" />
+                                    <span>{tour.avg_rating.toFixed(1)}</span>
+                                    <span className="font-normal text-[var(--sr-text-muted)]">
+                                      ({tour.total_reviews})
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full border border-[var(--sr-border-strong)] bg-[var(--sr-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--sr-accent-ink)]">
+                                    Tuyến mới · Đã duyệt BQL
+                                  </span>
+                                )}
+                              </td>
+                              <td className="sr-hide-mobile">{tour.difficulty_label || "Trung bình"}</td>
+                              <td className="sr-hide-mobile sr-tabular">
+                                {tour.distance} km · {tour.duration_hours} giờ
+                              </td>
+                              <td className="sr-hide-mobile text-[var(--sr-accent)] font-medium">
+                                Còn {tour.remaining_slots} chỗ
+                              </td>
+                              <td className="font-semibold text-[var(--sr-text-primary)] sr-tabular">
+                                {money(tour.promo_price)}
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="sr-btn sr-btn-secondary sr-btn-sm"
+                                  onClick={() => openDetail(tour)}
+                                >
+                                  Chi tiết
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

@@ -39,7 +39,26 @@ class OrderVendors(models.Model):
     
     # Ghi nhận áp dụng voucher và giảm giá
     user_voucher = models.ForeignKey('UserVouchers', models.DO_NOTHING, blank=True, null=True)
+    platform_user_voucher = models.ForeignKey(
+        'UserVouchers',
+        models.DO_NOTHING,
+        related_name='platform_order_vendors',
+        blank=True,
+        null=True,
+    )
+    vendor_user_voucher = models.ForeignKey(
+        'UserVouchers',
+        models.DO_NOTHING,
+        related_name='vendor_order_vendors',
+        blank=True,
+        null=True,
+    )
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    price_vendor_net = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    platform_discount = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    deposit_percent = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
+    deposit_amount = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    completed_at = models.DateTimeField(blank=True, null=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -62,6 +81,7 @@ class OrderItems(models.Model):
     
     # Tham chiếu chính xác chuyến đi (TourSchedule)
     tour_schedule = models.ForeignKey('tours.TourSchedules', models.DO_NOTHING, blank=True, null=True)
+    pricing_snapshot = models.JSONField(blank=True, null=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -97,6 +117,14 @@ class Vouchers(models.Model):
     rejection_reason = models.TextField(blank=True, null=True)
     approved_by_admin = models.ForeignKey(Users, models.DO_NOTHING, blank=True, null=True, related_name='approved_vouchers')
     approved_at = models.DateTimeField(blank=True, null=True)
+    funding_source = models.CharField(max_length=30, default='platform')
+    discount_type = models.CharField(max_length=20, default='fixed')
+    max_discount = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    applicable_tour_types = models.JSONField(default=list)
+    trigger = models.CharField(max_length=50, default='manual')
+    valid_days = models.IntegerField(blank=True, null=True)
+    total_budget = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    stackable_with_flash = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -119,3 +147,16 @@ class UserVouchers(models.Model):
     class Meta:
         managed = False
         db_table = 'user_vouchers'
+
+
+class VoucherClaims(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    voucher_code = models.CharField(max_length=100)
+    user = models.ForeignKey(Users, models.DO_NOTHING)
+    phone = models.CharField(max_length=30, blank=True, null=True)
+    device_id = models.CharField(max_length=255, blank=True, null=True)
+    claimed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = 'voucher_claims'

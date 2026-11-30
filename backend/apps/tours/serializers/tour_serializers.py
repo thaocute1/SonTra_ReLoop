@@ -164,9 +164,25 @@ class TourCreateSerializer(serializers.Serializer):
     description = serializers.CharField(required=False, allow_blank=True)
     cover_image_url = serializers.CharField(required=False, allow_blank=True)
     images = serializers.ListField(child=serializers.CharField(), required=False, default=list)
-    price = serializers.DecimalField(max_digits=12, decimal_places=2)
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    base_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    trip_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    floor_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=170000)
     max_capacity = serializers.IntegerField(default=15)
-    tour_type = serializers.ChoiceField(choices=['individual', 'family', 'corporate'], default='individual', required=False)
+    min_pax = serializers.IntegerField(required=False)
+    max_pax = serializers.IntegerField(required=False)
+    min_age = serializers.IntegerField(required=False, default=6)
+    guide_ratio = serializers.IntegerField(required=False, default=15)
+    cutoff_hours = serializers.IntegerField(required=False)
+    allowed_route_id = serializers.IntegerField(required=False, allow_null=True)
+    route_code = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    session_code = serializers.CharField(max_length=10, required=False, default='S')
+    has_guide = serializers.BooleanField(required=False, default=True)
+    tour_type = serializers.ChoiceField(
+        choices=['shared', 'private', 'family', 'group', 'organized', 'individual', 'corporate'],
+        default='shared',
+        required=False,
+    )
     difficulty_level = serializers.ChoiceField(choices=['easy', 'moderate', 'challenging', 'expert'], default='moderate')
     duration_hours = serializers.DecimalField(max_digits=4, decimal_places=2, default=4.0)
 
@@ -229,6 +245,12 @@ class TourBookingRequestSerializer(serializers.Serializer):
     expected_total_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     expected_unit_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     voucher_code = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+    platform_voucher_code = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+    vendor_voucher_code = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+    device_id = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
+    health_declared = serializers.BooleanField(required=False, default=False)
+    pay_deposit = serializers.BooleanField(required=False, default=False)
+    deposit_percent = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, allow_null=True)
     use_points_discount = serializers.BooleanField(required=False, default=False)
     participants = serializers.ListField(
         child=serializers.DictField(), required=False, allow_empty=False,

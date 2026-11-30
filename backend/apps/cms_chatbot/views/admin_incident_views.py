@@ -85,10 +85,24 @@ class AdminIncidentListView(APIView):
                 "status": mapped_status,
                 "status_label": status_label,
                 "assigned_staff": fb.handled_by_staff.name if fb.handled_by_staff else "Chưa phân công",
+                "assigned_staff_id": str(fb.handled_by_staff_id) if fb.handled_by_staff_id else "",
                 "resolution_notes": fb.resolution_notes or "",
                 "points_awarded": reward_map.get(fb.id, 50 if st == 'resolved' else 0),
                 "created_at": fb.created_at.strftime('%d/%m/%Y %H:%M') if fb.created_at else "Hôm nay"
             })
+
+        staff_users = Users.objects.filter(
+            role__in=['staff', 'system_admin'],
+            is_active=True,
+        ).order_by('id')
+        staff_options = [
+            {
+                'value': str(u.id),
+                'label': f"{u.name} ({'Cán bộ BQL' if u.role == 'staff' else 'Quản trị viên'})",
+                'name': u.name,
+            }
+            for u in staff_users
+        ]
 
         filtered = incidents
         if status_filter != 'all':
@@ -102,6 +116,7 @@ class AdminIncidentListView(APIView):
             'pending_count': len([i for i in incidents if i.get('status') == 'pending']),
             'in_progress_count': len([i for i in incidents if i.get('status') == 'in_progress']),
             'resolved_count': len([i for i in incidents if i.get('status') == 'resolved']),
+            'staff_options': staff_options,
             'results': filtered
         }, status=status.HTTP_200_OK)
 
@@ -136,8 +151,11 @@ class AdminIncidentUpdateView(APIView):
                         'resolved' if new_status == 'resolved' else 'pending'
                     )
                     fb.status = db_status
-                    if db_status == 'resolved' and not fb.resolved_at:
-                        fb.resolved_at = timezone.now()
+                    if db_status == 'resolved':
+                        if not fb.resolved_at:
+                            fb.resolved_at = timezone.now()
+                    else:
+                        fb.resolved_at = None
 
                 if resolution_notes is not None:
                     fb.resolution_notes = resolution_notes
@@ -150,7 +168,8 @@ class AdminIncidentUpdateView(APIView):
                         staff_user = staff_qs.filter(id=int(raw_staff)).first()
                     if not staff_user:
                         staff_user = (
-                            staff_qs.filter(name__icontains=raw_staff).first()
+                            staff_qs.filter(name__iexact=raw_staff).first()
+                            or staff_qs.filter(name__icontains=raw_staff).first()
                             or staff_qs.filter(email__iexact=raw_staff).first()
                         )
                     fb.handled_by_staff = staff_user or request.user

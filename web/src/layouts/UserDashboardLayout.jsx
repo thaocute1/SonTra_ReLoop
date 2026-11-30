@@ -17,6 +17,7 @@ import {
 import IncidentReportModal from "../features/dashboard/components/IncidentReportModal";
 import NotificationBell from "../components/notifications/NotificationBell";
 import { UserEcoProvider, useUserEco } from "../context/UserEcoContext";
+import { resolveMediaUrl } from "../utils/imageUpload";
 import flashSaleService from "../services/flashSaleService";
 import weatherService from "../services/weatherService";
 
@@ -56,8 +57,17 @@ function UserDashboardContent() {
 
   const { user, points, updatePoints, setUser, refreshEcoData } = useUserEco();
   const userName = user?.name || user?.email?.split("@")[0] || "Eco-Explorer";
-  const userInitials = user?.avatarText || "ST";
-  const userAvatar = user?.avatarUrl;
+  const userInitials =
+    user?.avatarText ||
+    userName
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .slice(-2)
+      .join("")
+      .toUpperCase() ||
+    "ST";
+  const userAvatar = resolveMediaUrl(user?.avatarUrl || user?.avatar_url || "");
 
   useEffect(() => {
     let mounted = true;

@@ -1,6 +1,17 @@
 import { supabase } from "../lib/supabase";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const BACKEND_ORIGIN = API_BASE.replace(/\/api\/v\d+\/?$/i, "").replace(/\/$/, "");
+
+export function resolveMediaUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/")) return `${BACKEND_ORIGIN}${trimmed}`;
+  return trimmed;
+}
 
 export function validateImageFile(file) {
   if (!file) return "Chưa chọn tệp ảnh.";

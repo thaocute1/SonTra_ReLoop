@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import VendorAvatar from '../../components/vendor/VendorAvatar';
 import { 
   Building2, 
   Search, 
@@ -349,9 +350,10 @@ export const VendorApprovalsPage = () => {
                   >
                     <td>
                       <div className="flex items-center gap-3">
-                        <span className="sr-avatar" aria-hidden="true">
-                          {app.brand_name.charAt(0)}
-                        </span>
+                        <VendorAvatar
+                          logoUrl={app.logo_url}
+                          brandName={app.brand_name}
+                        />
                         <div>
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-[var(--sr-text-primary)]">
@@ -431,9 +433,12 @@ export const VendorApprovalsPage = () => {
             {/* 1. MODAL TOP HEADER */}
             <div className="px-6 py-4 border-b border-[var(--sr-border)] flex items-center justify-between bg-[var(--sr-bg-page)]">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[var(--sr-accent)] !text-white flex items-center justify-center font-bold text-base shadow-xs">
-                  {selectedApp.brand_name.charAt(0)}
-                </div>
+                <VendorAvatar
+                  logoUrl={selectedApp.logo_url}
+                  brandName={selectedApp.brand_name}
+                  className="w-11 h-11 rounded-2xl bg-[var(--sr-accent)] !text-white flex items-center justify-center font-bold text-base shadow-xs shrink-0"
+                  imgClassName="w-11 h-11 rounded-2xl object-cover bg-white border border-[var(--sr-border)] shadow-xs shrink-0"
+                />
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base sm:text-lg font-bold font-fraunces text-[var(--sr-text-primary)]">
@@ -718,18 +723,27 @@ export const VendorApprovalsPage = () => {
 
                   {/* Logo Brand Asset Inspection Card */}
                   <div className="bg-[var(--sr-bg-page)] border border-[var(--sr-border)] rounded-2xl p-4 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-[var(--sr-accent-soft)] border border-[var(--sr-border)] flex items-center justify-center font-bold text-sm text-[var(--sr-accent)]">
-                        {selectedApp.brand_name.charAt(0)}
-                      </div>
-                      <div>
-                        <p className="font-bold text-xs text-[var(--sr-text-primary)]">Logo đại diện: {selectedApp.logo_file_name}</p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <VendorAvatar
+                        logoUrl={selectedApp.logo_url}
+                        brandName={selectedApp.brand_name}
+                        className="w-12 h-12 rounded-xl bg-[var(--sr-accent-soft)] border border-[var(--sr-border)] flex items-center justify-center font-bold text-sm text-[var(--sr-accent)] shrink-0"
+                        imgClassName="w-12 h-12 rounded-xl object-cover bg-white border border-[var(--sr-border)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs text-[var(--sr-text-primary)] truncate">
+                          Logo đại diện: {selectedApp.logo_file_name}
+                        </p>
                         <p className="text-xs text-[var(--sr-text-secondary)]">Định dạng PNG/JPG chuẩn hiển thị B2B và danh sách tour</p>
                       </div>
                     </div>
-                    <span className="px-3 py-1 bg-[var(--sr-accent-soft)] text-[var(--sr-accent-ink)] border border-[var(--sr-border-strong)] text-xs font-bold rounded-lg flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Đạt chuẩn</span>
+                    <span className={`px-3 py-1 border text-xs font-bold rounded-lg flex items-center gap-1 shrink-0 ${
+                      selectedApp.logo_url
+                        ? 'bg-[var(--sr-accent-soft)] text-[var(--sr-accent-ink)] border-[var(--sr-border-strong)]'
+                        : 'bg-[var(--sr-bg-subtle)] text-[var(--sr-text-muted)] border-[var(--sr-border)]'
+                    }`}>
+                      {selectedApp.logo_url && <Check className="w-3.5 h-3.5" />}
+                      <span>{selectedApp.logo_url ? 'Đạt chuẩn' : 'Chưa tải lên'}</span>
                     </span>
                   </div>
                 </div>

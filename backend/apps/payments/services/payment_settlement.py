@@ -62,13 +62,38 @@ def confirm_transaction_payment(payment, provider_data=None, protect_lifecycle=F
                         body=f'Nhiệm vụ bắt buộc "{mission.title}" đã được thêm vào chuyến đi của bạn.',
                         challenge=mission, challenge_attempt=attempt,
                     )
-            gross = Decimal(vendor_order.subtotal)
-            fee = (gross * Decimal('0.05')).quantize(Decimal('1'))
-            fund = (gross * Decimal('0.10')).quantize(Decimal('1'))
-            LedgerEntries.objects.get_or_create(order_vendor=vendor_order, defaults={
-                'gross_amount': gross, 'platform_fee': fee, 'conservation_fund': fund,
-                'vendor_net_amount': gross - fee - fund, 'payout_status': 'recorded',
-            })
+            from apps.tours.services.pricing_engine import (
+                calculate_ledger_split,
+                get_active_pricing_config,
+            )
+            cfg = get_active_pricing_config()
+            vendor_obj = getattr(vendor_order, 'vendor', None)
+            p_rate = (
+                vendor_obj.commission_rate
+                if vendor_obj and getattr(vendor_obj, 'commission_rate', None) is not None
+                else cfg['platform_rate']
+            )
+            c_rate = cfg['conservation_rate']
+            price_vendor_net = Decimal(
+                vendor_order.price_vendor_net
+                if getattr(vendor_order, 'price_vendor_net', None)
+                else vendor_order.subtotal
+            )
+            split = calculate_ledger_split(
+                price_vendor_net=price_vendor_net,
+                platform_rate=p_rate,
+                conservation_rate=c_rate,
+                gateway_fee=Decimal('0'),
+                platform_discount=Decimal(getattr(vendor_order, 'platform_discount', 0) or 0),
+            )
+            LedgerEntries.objects.get_or_create(
+                order_vendor=vendor_order,
+                entry_type='sale',
+                defaults={
+                    **split,
+                    'payout_status': 'recorded',
+                },
+            )
         return order
 
 
@@ -78,12 +103,19 @@ def restore_unpaid_booking_benefits(order, order_vendors, campaign_item_ids=None
     from apps.gamification.models.gamification_models import PointsLedger
 
     ov_list = list(order_vendors or [])
+    now = timezone.now()
     for ov in ov_list:
-        user_voucher_id = getattr(ov, 'user_voucher_id', None)
-        if user_voucher_id:
+        uv_ids = {
+            getattr(ov, 'user_voucher_id', None),
+            getattr(ov, 'platform_user_voucher_id', None),
+            getattr(ov, 'vendor_user_voucher_id', None),
+        }
+        uv_ids.discard(None)
+        if uv_ids:
             UserVouchers.objects.select_for_update().filter(
-                id=user_voucher_id,
+                id__in=uv_ids,
                 status='used',
+                voucher__effective_to__gte=now,
             ).update(status='unused', used_at=None)
 
     ov_ids = [getattr(ov, 'id', None) for ov in ov_list if getattr(ov, 'id', None) is not None]

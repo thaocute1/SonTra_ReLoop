@@ -36,8 +36,15 @@ const TYPE_FILTER_OPTIONS = [
   { value: "infrastructure", label: "Hạ tầng checkpoint" },
 ];
 
-export const AdminIncidentsPage = () => {
+export const AdminIncidentsPage = ({ embedded = false }) => {
   const [incidents, setIncidents] = useState([]);
+  const [staffOptions, setStaffOptions] = useState(STAFF_OPTIONS);
+  const [statusCounts, setStatusCounts] = useState({
+    total: 0,
+    pending: 0,
+    in_progress: 0,
+    resolved: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -48,7 +55,7 @@ export const AdminIncidentsPage = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateForm, setUpdateForm] = useState({
     status: "in_progress",
-    assigned_staff: "Đội tuần tra rừng số 2",
+    assigned_staff: STAFF_OPTIONS[0].value,
     resolution_notes: "",
     points_awarded: 50,
   });
@@ -58,21 +65,65 @@ export const AdminIncidentsPage = () => {
     setTimeout(() => setToastMessage(""), 4000);
   };
 
-  const fetchIncidents = async () => {
+  const resolveAssignedStaffValue = (inc, availableOptions) => {
+    const opts = availableOptions && availableOptions.length > 0 ? availableOptions : STAFF_OPTIONS;
+    if (inc?.assigned_staff_id) {
+      const byId = opts.find((opt) => String(opt.value) === String(inc.assigned_staff_id));
+      if (byId) return byId.value;
+    }
+    if (inc?.assigned_staff && inc.assigned_staff !== "Chưa phân công") {
+      const byNameOrValue = opts.find(
+        (opt) => opt.value === inc.assigned_staff || opt.name === inc.assigned_staff
+      );
+      if (byNameOrValue) return byNameOrValue.value;
+      return inc.assigned_staff;
+    }
+    return opts[0]?.value || "";
+  };
+
+  const selectIncidentForInspect = (inc, availableOptions = staffOptions) => {
+    setSelectedIncident(inc);
+    setUpdateForm({
+      status: inc.status || "in_progress",
+      assigned_staff: resolveAssignedStaffValue(inc, availableOptions),
+      resolution_notes: inc.resolution_notes || "",
+      points_awarded: inc.points_awarded || 50,
+    });
+  };
+
+  const fetchIncidents = async (targetIncidentId = selectedIncident?.id) => {
     setLoading(true);
     try {
       const res = await api.get(
         `/cms-chatbot/incidents/admin/?status=${statusFilter}&type=${typeFilter}`
       );
       if (res.data?.results) {
+        const nextStaffOptions =
+          Array.isArray(res.data.staff_options) && res.data.staff_options.length > 0
+            ? res.data.staff_options
+            : STAFF_OPTIONS;
+        setStaffOptions(nextStaffOptions);
+        setStatusCounts({
+          total: Number(res.data.total_incidents ?? res.data.results.length),
+          pending: Number(res.data.pending_count ?? 0),
+          in_progress: Number(res.data.in_progress_count ?? 0),
+          resolved: Number(res.data.resolved_count ?? 0),
+        });
         setIncidents(res.data.results);
-        if (selectedIncident) {
-          const refreshed = res.data.results.find((item) => item.id === selectedIncident.id);
+
+        if (targetIncidentId) {
+          const refreshed = res.data.results.find((item) => item.id === targetIncidentId);
           if (refreshed) {
-            selectIncidentForInspect(refreshed);
+            selectIncidentForInspect(refreshed, nextStaffOptions);
+          } else if (res.data.results.length > 0) {
+            selectIncidentForInspect(res.data.results[0], nextStaffOptions);
+          } else {
+            setSelectedIncident(null);
           }
         } else if (res.data.results.length > 0) {
-          selectIncidentForInspect(res.data.results[0]);
+          selectIncidentForInspect(res.data.results[0], nextStaffOptions);
+        } else {
+          setSelectedIncident(null);
         }
         window.dispatchEvent(new Event("incidents-updated"));
       }
@@ -87,19 +138,6 @@ export const AdminIncidentsPage = () => {
     fetchIncidents();
   }, [statusFilter, typeFilter]);
 
-  const selectIncidentForInspect = (inc) => {
-    setSelectedIncident(inc);
-    setUpdateForm({
-      status: inc.status || "in_progress",
-      assigned_staff:
-        !inc.assigned_staff || inc.assigned_staff === "Chưa phân công"
-          ? "Đội tuần tra rừng số 2"
-          : inc.assigned_staff,
-      resolution_notes: inc.resolution_notes || "",
-      points_awarded: inc.points_awarded || 50,
-    });
-  };
-
   const handleSaveUpdate = async (e) => {
     e.preventDefault();
     if (!selectedIncident) return;
@@ -111,11 +149,13 @@ export const AdminIncidentsPage = () => {
       );
       if (res.data?.success) {
         showToast(`Đã cập nhật sự cố #${selectedIncident.id} thành công!`);
-        fetchIncidents();
+        await fetchIncidents(selectedIncident.id);
         window.dispatchEvent(new Event("incidents-updated"));
+      } else {
+        showToast(res.data?.error || "Không thể cập nhật trạng thái sự cố!");
       }
-    } catch {
-      showToast("Lỗi khi cập nhật trạng thái sự cố!");
+    } catch (err) {
+      showToast(err?.response?.data?.error || "Lỗi khi cập nhật trạng thái sự cố!");
     } finally {
       setIsUpdating(false);
     }
@@ -132,11 +172,13 @@ export const AdminIncidentsPage = () => {
       if (res.data?.success) {
         showToast(`Đã xóa sự cố ${selectedIncident.id} thành công!`);
         setSelectedIncident(null);
-        fetchIncidents();
+        await fetchIncidents(null);
         window.dispatchEvent(new Event("incidents-updated"));
+      } else {
+        showToast(res.data?.error || "Không thể xóa sự cố!");
       }
-    } catch {
-      showToast("Lỗi khi xóa sự cố!");
+    } catch (err) {
+      showToast(err?.response?.data?.error || "Lỗi khi xóa sự cố!");
     } finally {
       setIsUpdating(false);
     }
@@ -153,9 +195,14 @@ export const AdminIncidentsPage = () => {
     );
   });
 
-  const pendingCount = incidents.filter((i) => i.status === "pending").length;
-  const inProgressCount = incidents.filter((i) => i.status === "in_progress").length;
-  const resolvedCount = incidents.filter((i) => i.status === "resolved").length;
+  const effectiveStaffOptions =
+    updateForm.assigned_staff &&
+    !staffOptions.some((opt) => opt.value === updateForm.assigned_staff)
+      ? [
+          ...staffOptions,
+          { value: updateForm.assigned_staff, label: updateForm.assigned_staff },
+        ]
+      : staffOptions;
 
   const getSeverityBadge = (sev) => {
     if (sev === "urgent") {
@@ -207,8 +254,41 @@ export const AdminIncidentsPage = () => {
     );
   };
 
-  return (
-    <div className="sr-page">
+  const statusFilterBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="sr-segment-group" role="group" aria-label="Lọc trạng thái sự cố">
+        {[
+          { id: "all", label: `Tất cả (${statusCounts.total})` },
+          { id: "pending", label: `Chờ tiếp nhận (${statusCounts.pending})` },
+          { id: "in_progress", label: `Đang xử lý (${statusCounts.in_progress})` },
+          { id: "resolved", label: `Đã xử lý (${statusCounts.resolved})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={statusFilter === tab.id}
+            onClick={() => setStatusFilter(tab.id)}
+            className={`sr-segment-btn ${statusFilter === tab.id ? "is-selected" : ""}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => fetchIncidents()}
+        disabled={loading}
+        className="sr-btn sr-btn-sm sr-btn-secondary"
+      >
+        <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+        <span>Làm mới</span>
+      </button>
+    </div>
+  );
+
+  const content = (
+    <>
       {toastMessage && (
         <div role="status" className="sr-callout sr-callout-moss justify-between">
           <div className="flex items-center gap-2 font-medium">
@@ -226,42 +306,15 @@ export const AdminIncidentsPage = () => {
         </div>
       )}
 
-      <PageHeader
-        title="Điều phối & xử lý sự cố thực địa"
-        subtitle="Tiếp nhận phản ánh theo tọa độ GPS, phân đội tuần tra và cộng thưởng Green Points"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="sr-segment-group" role="group" aria-label="Lọc trạng thái sự cố">
-              {[
-                { id: "all", label: `Tất cả (${incidents.length})` },
-                { id: "pending", label: `Chờ tiếp nhận (${pendingCount})` },
-                { id: "in_progress", label: `Đang xử lý (${inProgressCount})` },
-                { id: "resolved", label: `Đã xử lý (${resolvedCount})` },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={statusFilter === tab.id}
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`sr-segment-btn ${statusFilter === tab.id ? "is-selected" : ""}`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={fetchIncidents}
-              disabled={loading}
-              className="sr-btn sr-btn-sm sr-btn-secondary"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
-              <span>Làm mới</span>
-            </button>
-          </div>
-        }
-      />
+      {embedded ? (
+        statusFilterBar
+      ) : (
+        <PageHeader
+          title="Điều phối & xử lý sự cố thực địa"
+          subtitle="Tiếp nhận phản ánh theo tọa độ GPS, phân đội tuần tra và cộng thưởng Green Points"
+          actions={statusFilterBar}
+        />
+      )}
 
       <div className="sr-toolbar">
         <div className="sr-toolbar-group">
@@ -414,7 +467,7 @@ export const AdminIncidentsPage = () => {
                 <span className="sr-field-label">Cán bộ / đội phụ trách</span>
                 <SaasSelect
                   value={updateForm.assigned_staff}
-                  options={STAFF_OPTIONS}
+                  options={effectiveStaffOptions}
                   onChange={(val) => setUpdateForm({ ...updateForm, assigned_staff: val })}
                   className="w-full"
                 />
@@ -483,8 +536,14 @@ export const AdminIncidentsPage = () => {
           )}
         </aside>
       </section>
-    </div>
+    </>
   );
+
+  if (embedded) {
+    return <div className="flex flex-col gap-4">{content}</div>;
+  }
+
+  return <div className="sr-page">{content}</div>;
 };
 
 export default AdminIncidentsPage;

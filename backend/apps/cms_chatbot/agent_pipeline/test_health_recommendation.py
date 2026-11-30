@@ -32,6 +32,8 @@ TOOL_KEYS = {
     "difficulty_level",
     "duration_hours",
     "avg_rating",
+    "vendor_name",
+    "vendor_logo_url",
 }
 
 
@@ -200,6 +202,44 @@ class DifficultyRuleTests(unittest.TestCase):
         self.assertEqual(
             recommend_difficulty(HealthProfile(fitness_level="athlete", bmi=36.0)), ["easy"]
         )
+
+    def test_bmi_caps_high_fitness_levels(self):
+        cases = [
+            ("athlete", 22.0, ["challenging", "expert"]),
+            ("athlete", 27.0, ["moderate", "challenging"]),
+            ("athlete", 32.0, ["easy", "moderate"]),
+            ("athlete", 36.0, ["easy"]),
+            ("advanced", 22.0, ["moderate", "challenging"]),
+            ("advanced", 27.0, ["moderate", "challenging"]),
+            ("advanced", 32.0, ["easy", "moderate"]),
+            ("intermediate", 32.0, ["easy", "moderate"]),
+            ("beginner", 22.0, ["easy"]),
+        ]
+        for fitness, bmi, expected in cases:
+            with self.subTest(fitness=fitness, bmi=bmi):
+                self.assertEqual(
+                    recommend_difficulty(HealthProfile(fitness_level=fitness, bmi=bmi)),
+                    expected,
+                )
+
+    def test_underweight_caps_fitness_recommendation(self):
+        self.assertEqual(
+            recommend_difficulty(HealthProfile(fitness_level="athlete", bmi=17.0)),
+            ["easy", "moderate"],
+        )
+        self.assertEqual(
+            recommend_difficulty(HealthProfile(fitness_level="advanced", bmi=17.0)),
+            ["easy", "moderate"],
+        )
+
+    def test_higher_bmi_never_increases_difficulty(self):
+        order = {"easy": 0, "moderate": 1, "challenging": 2, "expert": 3}
+        for fitness in ("intermediate", "advanced", "athlete"):
+            maxes = []
+            for bmi in (22.0, 27.0, 32.0, 36.0):
+                levels = recommend_difficulty(HealthProfile(fitness_level=fitness, bmi=bmi))
+                maxes.append(max(order[level] for level in levels))
+            self.assertEqual(maxes, sorted(maxes, reverse=True))
 
     def test_age_60_plus_without_fitness_is_easy(self):
         self.assertEqual(recommend_difficulty(HealthProfile(age=65)), ["easy"])
@@ -458,6 +498,8 @@ class AiFilterToolTests(unittest.TestCase):
                 "difficulty_level": "easy",
                 "duration_hours": "3.00",
                 "avg_rating": "4.50",
+                "vendor_name": "Sơn Trà Trekking",
+                "vendor_logo_url": None,
             }
         ]
         result = search_tours_by_ai_filter(

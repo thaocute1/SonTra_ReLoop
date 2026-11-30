@@ -1,10 +1,3 @@
-"""Pure health-profile rules used by the tour recommendation tools.
-
-This module is deliberately dependency-free: it never queries the database,
-never writes anything and never serializes a profile into a provider message.
-Only computed indicators (age, height, weight, BMI, fitness level) may leave
-it, and only through :func:`build_profile_prompt`.
-"""
 import datetime
 from dataclasses import dataclass
 
@@ -26,6 +19,22 @@ PLAUSIBLE_WEIGHT_KG = (20.0, 400.0)
 MAX_PLAUSIBLE_AGE = 120
 
 BMI_SAFETY_THRESHOLD = 35.0
+
+# BMI bands used to moderate the declared fitness level. These mirror the
+# thresholds used by the age fallback so both paths stay consistent.
+BMI_UNDERWEIGHT = 18.5
+BMI_OVERWEIGHT = 25.0
+BMI_OBESE = 30.0
+
+DIFFICULTY_LEVELS = ("easy", "moderate", "challenging", "expert")
+
+# Highest difficulty index a declared fitness level may reach on its own.
+FITNESS_MAX_LEVEL = {
+    "beginner": 0,
+    "intermediate": 1,
+    "advanced": 2,
+    "athlete": 3,
+}
 
 
 @dataclass(frozen=True)
@@ -98,10 +107,63 @@ class HealthProfile:
         return self.fitness_level is not None or self.age is not None
 
 
+def _bmi_ceiling(bmi: float | None) -> int:
+    """Return the highest difficulty index allowed for a given BMI.
+
+    ``None`` means no BMI is available, so the fitness level is not capped.
+    Higher BMI lowers the ceiling so a declared fitness level cannot push the
+    user onto a harder trail; underweight users are also capped for safety.
+    """
+    if bmi is None:
+        return len(DIFFICULTY_LEVELS) - 1
+    if bmi >= BMI_SAFETY_THRESHOLD:
+        return 0  # easy only
+    if bmi >= BMI_OBESE:
+        return 1  # up to moderate
+    if bmi >= BMI_OVERWEIGHT:
+        return 2  # up to challenging
+    if bmi < BMI_UNDERWEIGHT:
+        return 1  # up to moderate
+    return len(DIFFICULTY_LEVELS) - 1
+
+
+def _levels_up_to(max_index: int) -> list[str]:
+    """Return the target level plus one easier level (at least ``easy``)."""
+    if max_index <= 0:
+        return ["easy"]
+    start = max(0, max_index - 1)
+    return list(DIFFICULTY_LEVELS[start : max_index + 1])
+
+
+def _age_based_difficulty(profile: HealthProfile) -> list[str]:
+    """Fallback when no fitness level is declared (age + BMI, as before)."""
+    if profile.age is None:
+        return []
+    if profile.age >= 60:
+        return ["easy"]
+    # Underweight is a safety risk on the trail, whatever the age.
+    if profile.bmi is not None and profile.bmi < BMI_UNDERWEIGHT:
+        return ["easy"]
+    if 45 <= profile.age < 60:
+        if profile.bmi is None or profile.bmi < BMI_OBESE:
+            return ["easy", "moderate"]
+        return ["easy"]
+    if profile.age < 45:
+        # Covers adults under 25 too: without any fitness level the age band
+        # above 25 is the only usable signal.
+        if profile.bmi is None or profile.bmi < BMI_OVERWEIGHT:
+            return ["moderate", "challenging"]
+        return ["easy", "moderate"]
+    return []
+
+
 def recommend_difficulty(profile: HealthProfile | None) -> list[str]:
     """Map a profile to an ordered difficulty list (pure, deterministic).
 
     Rules are intentionally conservative: when in doubt, prefer easier tours.
+    When both ``fitness_level`` and BMI are available, BMI caps the highest
+    difficulty so a high-BMI user is not sent on a harder trail just because
+    they declared a high fitness level. Missing BMI falls back to fitness only.
     """
     if profile is None or not profile.is_complete:
         return []
@@ -110,34 +172,14 @@ def recommend_difficulty(profile: HealthProfile | None) -> list[str]:
     if profile.bmi is not None and profile.bmi >= BMI_SAFETY_THRESHOLD:
         return ["easy"]
 
-    if profile.fitness_level == "beginner":
-        return ["easy"]
-    if profile.fitness_level == "intermediate":
-        return ["easy", "moderate"]
-    if profile.fitness_level == "advanced":
-        return ["moderate", "challenging"]
-    if profile.fitness_level == "athlete":
-        return ["challenging", "expert"]
+    if profile.fitness_level is not None:
+        base_max = FITNESS_MAX_LEVEL.get(profile.fitness_level)
+        if base_max is not None:
+            allowed_max = min(base_max, _bmi_ceiling(profile.bmi))
+            return _levels_up_to(allowed_max)
 
-    # Fallback on age when fitness_level is missing.
-    if profile.age is not None:
-        if profile.age >= 60:
-            return ["easy"]
-        # Underweight is a safety risk on the trail, whatever the age.
-        if profile.bmi is not None and profile.bmi < 18.5:
-            return ["easy"]
-        if 45 <= profile.age < 60:
-            if profile.bmi is None or profile.bmi < 30:
-                return ["easy", "moderate"]
-            return ["easy"]
-        if profile.age < 45:
-            # Covers adults under 25 too: without any fitness level the age band
-            # above 25 is the only usable signal.
-            if profile.bmi is None or profile.bmi < 25:
-                return ["moderate", "challenging"]
-            return ["easy", "moderate"]
-
-    return []
+    # No declared fitness: fall back to age + BMI.
+    return _age_based_difficulty(profile)
 
 
 def build_profile_prompt(profile: HealthProfile | None) -> str | None:

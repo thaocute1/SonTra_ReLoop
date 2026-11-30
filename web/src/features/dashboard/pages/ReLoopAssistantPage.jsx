@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader, MessageSquare, RefreshCw, Send, Sparkles } from "lucide-react";
+import { Building2, Loader, MessageSquare, RefreshCw, Send, Sparkles } from "lucide-react";
 import { useChat } from "../../../hooks/useChat";
 import { difficultyLabel } from "../../../lib/chatMessage";
 import AssistantParts from "../components/AssistantParts";
@@ -203,6 +203,28 @@ export default function ReLoopAssistantPage() {
                             />
                             <div className="font-semibold text-sm text-[var(--sr-text-primary)]">
                               {tour.title}
+                            </div>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="relative w-6 h-6 rounded-full overflow-hidden bg-[var(--sr-bg-subtle)] inline-flex items-center justify-center shrink-0">
+                                <Building2
+                                  size={12}
+                                  className="text-[var(--sr-text-muted)]"
+                                  aria-hidden="true"
+                                />
+                                {tour.vendor_logo_url && (
+                                  <img
+                                    src={tour.vendor_logo_url}
+                                    alt=""
+                                    className="absolute inset-0 w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                  />
+                                )}
+                              </span>
+                              <span className="text-xs text-[var(--sr-text-muted)] truncate">
+                                {tour.vendor_name || "Đối tác Sơn Trà"}
+                              </span>
                             </div>
                             <div className="text-xs text-[var(--sr-text-muted)]">
                               {tour.duration_hours || "2.5"} giờ ·{" "}

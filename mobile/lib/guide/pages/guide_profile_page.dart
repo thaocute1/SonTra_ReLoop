@@ -1,3 +1,4 @@
+import '../../profile/widgets/profile_avatar.dart';
 import 'package:flutter/material.dart';
 
 import '../../auth/data/services/auth_session.dart';
@@ -11,12 +12,7 @@ class GuideProfilePage extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Center(
-              child: CircleAvatar(
-                radius: 36,
-                child: Icon(Icons.person_outline, size: 40),
-              ),
-            ),
+            const ProfileAvatar(),
             const SizedBox(height: 20),
             Card(
               child: Column(

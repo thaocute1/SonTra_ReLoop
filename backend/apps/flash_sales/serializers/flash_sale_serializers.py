@@ -114,6 +114,13 @@ class CampaignSessionDetailSerializer(serializers.ModelSerializer):
         prefetched = getattr(obj, '_prefetched_objects_cache', {}).get('campaignitems_set')
         items = prefetched if prefetched is not None else obj.campaignitems_set.all()
         items = [item for item in items if item.status == 'approved']
+        if self.context.get('hide_expired_tours') and items:
+            from apps.tours.models import Tours
+            from apps.tours.services.tour_service import TourService
+            visible_ids = set(TourService._with_expiry(Tours.objects.all()).filter(
+                pk__in=[item.tour_id for item in items], is_expired=False,
+            ).values_list('pk', flat=True))
+            items = [item for item in items if item.tour_id is None or item.tour_id in visible_ids]
         return CampaignItemDetailSerializer(items, many=True).data
 
     def get_is_live(self, obj):

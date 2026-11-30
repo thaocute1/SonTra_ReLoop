@@ -7,11 +7,13 @@ import 'package:son_tra_trail_quest/booking/pages/booking_page.dart';
 import 'package:son_tra_trail_quest/booking/pages/payment_page.dart';
 import 'package:son_tra_trail_quest/tours/domain/entities/tour.dart';
 
-Tour tour(List<Map<String, dynamic>> schedules) => Tour.fromJson({
+Tour tour(List<Map<String, dynamic>> schedules, {String type = 'individual'}) =>
+    Tour.fromJson({
       'id': 1,
       'title': 'Test tour',
       'price': 450000,
       'schedules': schedules,
+      'tour_type': type,
     });
 
 Map<String, dynamic> schedule(String id) => {
@@ -50,6 +52,23 @@ const booking = BookingResult(
     qrCode: 'existing-qr');
 
 void main() {
+  testWidgets('child tickets appear only for family tours', (tester) async {
+    for (final type in ['individual', 'corporate', 'family']) {
+      await tester.pumpWidget(MaterialApp(
+          home: BookingPage(tour: tour([schedule('1')], type: type))));
+      await tester.scrollUntilVisible(
+          find.text('Người lớn · 450.000 đ/vé'), 100,
+          scrollable: find
+              .descendant(
+                  of: find.byType(ListView), matching: find.byType(Scrollable))
+              .first);
+      expect(find.text('Người lớn · 450.000 đ/vé'), findsOneWidget);
+      expect(find.text('Trẻ em · 315.000 đ/vé'),
+          type == 'family' ? findsOneWidget : findsNothing);
+      expect(find.text('Vé trẻ em bằng 70% giá vé người lớn.'),
+          type == 'family' ? findsOneWidget : findsNothing);
+    }
+  });
   testWidgets(
       'ticket prices and totals follow adult and child quantities on mobile',
       (tester) async {
@@ -57,8 +76,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-        MaterialApp(home: BookingPage(tour: tour([schedule('1')]))));
+    await tester.pumpWidget(MaterialApp(
+        home: BookingPage(tour: tour([schedule('1')], type: 'family'))));
     await tester.scrollUntilVisible(find.text('Trẻ em · 315.000 đ/vé'), 100,
         scrollable: find
             .descendant(

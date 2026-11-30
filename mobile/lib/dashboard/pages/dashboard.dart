@@ -111,7 +111,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 MissionListPage(onBack: () => _handleTabChanged(0)),
                 const RewardsPage(),
                 ProfilePage(
-                  userName: widget.userName ?? 'Phương Thảo',
+                  userName: AuthSession.userName ?? widget.userName ?? 'Bạn',
                   onLogout: widget.onLogout,
                 ),
               ],

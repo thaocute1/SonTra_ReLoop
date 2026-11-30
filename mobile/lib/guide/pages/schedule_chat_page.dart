@@ -7,11 +7,13 @@ import 'package:http/http.dart' as http;
 import '../../auth/data/services/auth_session.dart';
 import '../../core/constants/app_config.dart';
 import '../domain/trip.dart';
+import '../../profile/widgets/public_identity.dart';
 
 class ScheduleChatPage extends StatefulWidget {
-  const ScheduleChatPage({super.key, required this.scheduleId});
+  const ScheduleChatPage({super.key, required this.scheduleId, this.client});
 
   final int scheduleId;
+  final http.Client? client;
 
   @override
   State<ScheduleChatPage> createState() => _ScheduleChatPageState();
@@ -19,7 +21,7 @@ class ScheduleChatPage extends StatefulWidget {
 
 class _ScheduleChatPageState extends State<ScheduleChatPage> {
   final _draft = TextEditingController();
-  final _client = http.Client();
+  late final _client = widget.client ?? http.Client();
   final _messages = <int, Json>{};
   late final Timer _poll;
   int? _nextBefore;
@@ -45,7 +47,7 @@ class _ScheduleChatPageState extends State<ScheduleChatPage> {
   @override
   void dispose() {
     _poll.cancel();
-    _client.close();
+    if (widget.client == null) _client.close();
     _draft.dispose();
     super.dispose();
   }
@@ -172,6 +174,9 @@ class _ScheduleChatPageState extends State<ScheduleChatPage> {
                     }
                     final message = _messages[ids[index]]!;
                     final mine = message['is_mine'] == true;
+                    final sender = message['sender'] is Map
+                        ? Map<String, dynamic>.from(message['sender'] as Map)
+                        : <String, dynamic>{'name': message['sender_name']};
                     final date = DateTime.tryParse(text(message['created_at']))
                         ?.toLocal();
                     final stamp = date == null
@@ -187,9 +192,31 @@ class _ScheduleChatPageState extends State<ScheduleChatPage> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(mine ? 'Bạn' : text(message['sender_name']),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
+                              InkWell(
+                                onTap: () =>
+                                    showIdentityDetails(context, sender),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IdentityAvatar(
+                                            url: sender['avatar_url']
+                                                as String?),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                            child: Text(
+                                                mine
+                                                    ? 'Bạn'
+                                                    : text(sender['name']),
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.bold))),
+                                        const Icon(Icons.chevron_right,
+                                            size: 16),
+                                      ]),
+                                ),
+                              ),
                               SelectableText(text(message['content'])),
                               if (stamp.isNotEmpty)
                                 Text(stamp,

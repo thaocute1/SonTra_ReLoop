@@ -84,6 +84,6 @@ class WeatherService {
     final response = await http.get(uri).timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) throw Exception('Weather unavailable');
     return SonTraWeather.fromJson(
-        jsonDecode(response.body) as Map<String, dynamic>);
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
   }
 }

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import F, Prefetch, Q
+from django.db.models import BooleanField, Case, Exists, F, OuterRef, Prefetch, Q, Value, When
 from django.utils import timezone
 from django.utils.text import slugify
 from decimal import Decimal
@@ -74,9 +74,23 @@ class TourService:
         ).select_related('guide__user').order_by('departure_date', 'start_time')
 
     @classmethod
+    def _with_expiry(cls, queryset):
+        schedules = TourSchedules.objects.filter(tour_id=OuterRef('pk'))
+        future = cls._upcoming_schedules().filter(tour_id=OuterRef('pk')).exclude(
+            status__in=('cancelled', 'completed'),
+        )
+        return queryset.annotate(
+            _has_schedules=Exists(schedules),
+            _has_future_departure=Exists(future),
+        ).annotate(is_expired=Case(
+            When(_has_schedules=True, _has_future_departure=False, then=Value(True)),
+            default=Value(False), output_field=BooleanField(),
+        ))
+
+    @classmethod
     def _tours_with_relations(cls):
         """Return a Tours queryset with vendor, route, checkpoints, and upcoming schedules prefetched."""
-        return Tours.objects.select_related('vendor', 'routes').prefetch_related(
+        return cls._with_expiry(Tours.objects.all()).select_related('vendor', 'routes').prefetch_related(
             Prefetch(
                 'routes__checkpoints',
                 queryset=Checkpoints.objects.order_by('order_index'),
@@ -143,6 +157,12 @@ class TourService:
                 'elevation_gain_m': route_rel.elevation_gain_m or 0,
                 'coordinates': coordinates
             }
+            from .walking_route_service import cached_walking_route
+            walking = cached_walking_route(coordinates)
+            route_data['distance_is_estimate'] = walking is None
+            if walking:
+                route_data['total_distance_km'] = walking['distance_km']
+                route_data['coordinates'] = walking['coordinates']
 
         # Lấy lịch khởi hành thực tế từ bảng tour_schedules trong PostgreSQL
         schedules = []
@@ -206,6 +226,8 @@ class TourService:
             'total_reviews': t_reviews,
             'bayesian_score': compute_bayesian_score(t_avg * t_reviews, t_reviews),
             'status': tour_obj.status,
+            'is_expired': bool(getattr(tour_obj, 'is_expired', False)),
+            'availability_label': 'Hết hạn' if getattr(tour_obj, 'is_expired', False) else '',
             'vendor_id': tour_obj.vendor_id,
             'vendor_name': vendor.brand_name if vendor else 'Sơn Trà Trekking',
             'vendor_logo_url': getattr(vendor, 'logo_url', None) if vendor else None,
@@ -228,7 +250,7 @@ class TourService:
         """
         all_tours = []
         from django.db.models import Q
-        qs = cls._tours_with_relations().filter(status='published', deleted_at__isnull=True).order_by('-id')
+        qs = cls._tours_with_relations().filter(status='published', deleted_at__isnull=True, is_expired=False).order_by('-id')
         if difficulty and difficulty != 'all':
             qs = qs.filter(difficulty_level=difficulty)
         if tour_type and tour_type in ('individual', 'family', 'corporate'):
@@ -270,7 +292,7 @@ class TourService:
         except (TypeError, ValueError):
             safe_limit = 5
 
-        qs = Tours.objects.filter(status="published", deleted_at__isnull=True)
+        qs = cls._with_expiry(Tours.objects.all()).filter(status="published", deleted_at__isnull=True, is_expired=False)
 
         if safe_difficulties:
             qs = qs.filter(difficulty_level__in=safe_difficulties)
@@ -349,6 +371,7 @@ class TourService:
             slug=str(slug),
             status='published',
             deleted_at__isnull=True,
+            is_expired=False,
         ).first()
         if tour_obj:
             return cls._format_tour_from_db(tour_obj)

@@ -14,10 +14,12 @@ class BookingPage extends StatefulWidget {
   const BookingPage(
       {super.key,
       required this.tour,
+      this.initialScheduleId,
       this.flashSaleItem,
       this.repository = const BookingRepository()});
 
   final Tour tour;
+  final String? initialScheduleId;
   final FlashSaleItem? flashSaleItem;
   final BookingRepository repository;
 
@@ -37,6 +39,8 @@ class _BookingPageState extends State<BookingPage> {
   List<TourSchedule> _schedules = [];
   int _adults = 1;
   int _children = 0;
+  bool get _isFamily => widget.tour.tourType == 'family';
+  int get _childCount => _isFamily ? _children : 0;
   bool _loading = false;
   bool _refreshingSchedules = false;
   bool _hasUpcomingSchedules = false;
@@ -46,11 +50,15 @@ class _BookingPageState extends State<BookingPage> {
   void initState() {
     super.initState();
     _updateSchedules(widget.tour.schedules);
+    for (final schedule in _schedules) {
+      if (schedule.id == widget.initialScheduleId) _schedule = schedule;
+    }
   }
 
   @override
   void didUpdateWidget(covariant BookingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_isFamily) _children = 0;
     if (oldWidget.tour != widget.tour) _updateSchedules(widget.tour.schedules);
   }
 
@@ -64,7 +72,9 @@ class _BookingPageState extends State<BookingPage> {
         byId.putIfAbsent(schedule.id, () => schedule);
       }
     }
-    _schedules = byId.values.toList();
+    _schedules = byId.values.toList()
+      ..sort((a, b) =>
+          '${a.date} ${a.startTime}'.compareTo('${b.date} ${b.startTime}'));
     _schedule =
         byId[_schedule?.id] ?? (_schedules.isEmpty ? null : _schedules.first);
   }
@@ -100,7 +110,7 @@ class _BookingPageState extends State<BookingPage> {
         _schedule?.price ??
         widget.tour.price;
     final total =
-        unitPrice * _adults + (unitPrice * 0.7 * _children).truncate();
+        unitPrice * _adults + (unitPrice * 0.7 * _childCount).truncate();
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F6),
       appBar: AppBar(
@@ -168,10 +178,10 @@ class _BookingPageState extends State<BookingPage> {
                     style: const TextStyle(
                         fontSize: 19, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 14),
-                Row(children: [
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                   const Icon(Icons.route_outlined,
                       size: 15, color: Color(0xFF718078)),
-                  Text(' ${widget.tour.distanceKm} km   ',
+                  Text(' ${widget.tour.distanceLabel}   ',
                       style: const TextStyle(
                           color: Color(0xFF718078), fontSize: 12)),
                   const Icon(Icons.schedule,
@@ -255,10 +265,12 @@ class _BookingPageState extends State<BookingPage> {
                         color: Color(0xFF718078), fontSize: 12)),
                 _counter('Người lớn', unitPrice, _adults,
                     (value) => setState(() => _adults = value)),
-                _counter('Trẻ em', (unitPrice * 0.7).truncate(), _children,
-                    (value) => setState(() => _children = value)),
-                const Text('Vé trẻ em bằng 70% giá vé người lớn.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF718078))),
+                if (_isFamily) ...[
+                  _counter('Trẻ em', (unitPrice * 0.7).truncate(), _children,
+                      (value) => setState(() => _children = value)),
+                  const Text('Vé trẻ em bằng 70% giá vé người lớn.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF718078))),
+                ],
               ]),
               const SizedBox(height: 12),
               _section([
@@ -393,7 +405,7 @@ class _BookingPageState extends State<BookingPage> {
         IconButton(
             onPressed: _loading ||
                     (_schedule != null &&
-                        _adults + _children >= _availableSlots)
+                        _adults + _childCount >= _availableSlots)
                 ? null
                 : () => onChanged(value + 1),
             icon: const Icon(Icons.add_circle_outline)),
@@ -402,14 +414,14 @@ class _BookingPageState extends State<BookingPage> {
   Future<void> _submit() async {
     if (_loading || _schedule == null) return;
     if (!_formKey.currentState!.validate()) return;
-    if (_adults < 1 || _adults + _children > _schedule!.remainingSlots) {
+    if (_adults < 1 || _adults + _childCount > _schedule!.remainingSlots) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
               'Cần ít nhất 1 người lớn và số khách không vượt quá số chỗ còn lại.')));
       return;
     }
     final offer = widget.flashSaleItem;
-    if (offer != null && _adults + _children > offer.remainingSlots) {
+    if (offer != null && _adults + _childCount > offer.remainingSlots) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Flash Sale chỉ còn ${offer.remainingSlots} suất.')));
       return;
@@ -425,7 +437,7 @@ class _BookingPageState extends State<BookingPage> {
               payment: payment,
               scheduleId: _schedule!.id,
               adults: _adults,
-              children: _children,
+              children: _childCount,
               name: _nameController.text.trim(),
               phone: _phoneController.text.trim(),
               email: _emailController.text.trim(),

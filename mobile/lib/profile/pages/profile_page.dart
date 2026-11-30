@@ -1,3 +1,4 @@
+import '../widgets/profile_avatar.dart';
 import 'package:flutter/material.dart';
 import '../../auth/data/services/auth_session.dart';
 import '../../auth/pages/login.dart';
@@ -10,10 +11,7 @@ import '../../health/pages/health_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage(
-      {super.key,
-      this.userName = 'Phương Thảo',
-      this.onTabChanged,
-      this.onLogout});
+      {super.key, this.userName = 'Bạn', this.onTabChanged, this.onLogout});
 
   final String userName;
   final ValueChanged<int>? onTabChanged;
@@ -61,37 +59,31 @@ class _ProfilePageState extends State<ProfilePage> {
       body: FutureBuilder<Map<String, dynamic>>(
         future: _stats,
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text(snapshot.error.toString()));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final stats = snapshot.data!;
+          final stats = snapshot.data ?? const <String, dynamic>{};
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
-              const CircleAvatar(
-                radius: 32,
-                backgroundColor: Color(0xFFE6EFEB),
-                child: Text('PT',
-                    style: TextStyle(
-                        color: _forest,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800)),
-              ),
+              const ProfileAvatar(),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator(),
+              if (snapshot.hasError)
+                TextButton.icon(
+                  onPressed: _refreshPoints,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Không thể tải thống kê. Nhấn để thử lại.'),
+                ),
               const SizedBox(height: 10),
               Center(
-                child: Text(widget.userName,
+                child: Text(AuthSession.userName ?? widget.userName,
                     style: const TextStyle(
                         color: _ink,
                         fontSize: 16,
                         fontWeight: FontWeight.w800)),
               ),
               const SizedBox(height: 4),
-              const Center(
-                child: Text('Xanh Enthusiast',
-                    style: TextStyle(color: _forest, fontSize: 11)),
+              Center(
+                child: Text('${stats['rank'] ?? ''}',
+                    style: const TextStyle(color: _forest, fontSize: 11)),
               ),
               const SizedBox(height: 18),
               Row(
@@ -129,6 +121,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       context,
                       MaterialPageRoute<void>(
                           builder: (_) => const HealthPage()))),
+              _ProfileAction(
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Lịch sử chuyến đi & đánh giá',
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (_) => const ProfileHistoryPage()))),
               _ProfileAction(
                   icon: Icons.receipt_long_outlined,
                   label: 'Lịch sử thanh toán',

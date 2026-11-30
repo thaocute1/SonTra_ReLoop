@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../tours/pages/tour_vendor_link.dart';
 
 import '../../community/pages/community_page.dart';
 
@@ -323,9 +324,10 @@ class _TourCard extends StatelessWidget {
                         color: Color(0xFF26332D),
                         fontSize: 12,
                         fontWeight: FontWeight.w800)),
+                TourVendorLink(tour: tour),
                 const SizedBox(height: 5),
                 Text(
-                    '${tour.distanceKm.toStringAsFixed(1)} km · '
+                    '${tour.distanceLabel} · '
                     '${tour.durationHours.toStringAsFixed(1)} giờ · '
                     '${tour.difficultyLabel}',
                     style: const TextStyle(

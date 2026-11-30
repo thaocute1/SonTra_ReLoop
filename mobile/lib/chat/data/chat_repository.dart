@@ -50,6 +50,9 @@ class ChatTour {
           tour: Tour.fromJson({
             'id': id,
             'title': item['title'],
+            'vendor_id': item['vendor_id'],
+            'vendor_name': item['vendor_name'],
+            'vendor_logo_url': item['vendor_logo_url'],
             'description': item['description'],
             'cover_image_url':
                 imageUri?.scheme == 'https' || imageUri?.scheme == 'http'

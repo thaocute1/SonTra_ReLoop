@@ -22,7 +22,7 @@ class MissionRepositoryImpl implements MissionRepository {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Không thể tải danh sách nhiệm vụ.');
     }
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final results = decoded is Map<String, dynamic> ? decoded['results'] : null;
     if (results is! List) return const [];
     return results
@@ -68,7 +68,7 @@ class MissionRepositoryImpl implements MissionRepository {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(_message(response.body, 'Không thể xác thực nhiệm vụ.'));
     }
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final task = decoded is Map<String, dynamic> ? decoded['task'] : null;
     if (task is! Map<String, dynamic>) {
       throw Exception('Phản hồi xác thực nhiệm vụ không hợp lệ.');

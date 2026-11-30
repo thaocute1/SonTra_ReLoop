@@ -38,7 +38,15 @@ class Trip {
   int get id => integer(json['id']);
   String get title => text(json['tour_title']);
   String get status => text(json['status']);
-  bool get active => status == 'in_progress';
+  bool get active => const ['in_progress', 'running'].contains(status);
+  bool get expiredForGuide {
+    if (active) return false;
+    if (closed) return true;
+    final end = DateTime.tryParse(
+        '${text(json['departure_date'])}T${text(json['end_time'])}');
+    return end != null && !end.isAfter(DateTime.now());
+  }
+
   bool get closed => ['completed', 'cancelled', 'canceled'].contains(status);
   String get label => tripLabels[status] ?? status;
   String get date => text(json['departure_date']);

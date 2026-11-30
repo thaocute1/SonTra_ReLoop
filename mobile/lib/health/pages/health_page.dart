@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/phone_input.dart';
 import '../data/health_repository.dart';
 import '../domain/health_profile.dart';
 
@@ -94,6 +95,9 @@ class _HealthPageState extends State<HealthPage> {
           child: TextFormField(
               key: ValueKey(key),
               controller: _inputs[key],
+              inputFormatters: key == 'emergency_contact_phone'
+                  ? PhoneInput.formatters
+                  : null,
               enabled: !_saving,
               hintLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
               keyboardType: maximum != null
@@ -121,9 +125,8 @@ class _HealthPageState extends State<HealthPage> {
                   }
                 }
                 if (key == 'emergency_contact_phone' &&
-                    !RegExp(r'^\+?[0-9]{9,15}$').hasMatch(
-                        value.trim().replaceAll(RegExp(r'[\s\-\.\(\)]'), ''))) {
-                  return 'Số điện thoại không hợp lệ';
+                    PhoneInput.validate(value, required: false) != null) {
+                  return PhoneInput.validate(value, required: false);
                 }
                 return null;
               }));

@@ -22,7 +22,11 @@ class TourRepositoryImpl implements TourRepository {
       throw Exception('Dữ liệu danh sách cung đường không hợp lệ.');
     }
 
-    return data.whereType<Map<String, dynamic>>().map(Tour.fromJson).toList();
+    return data
+        .whereType<Map<String, dynamic>>()
+        .where((tour) => tour['is_expired'] != true)
+        .map(Tour.fromJson)
+        .toList();
   }
 
   @override

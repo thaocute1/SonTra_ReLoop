@@ -259,6 +259,16 @@ class VendorCompanyProfileView(APIView):
                     setattr(vendor, field, data[field])
 
             vendor.save()
+            if vendor.user_id:
+                user_update_fields = []
+                if 'brand_name' in data and vendor.brand_name:
+                    vendor.user.name = vendor.brand_name
+                    user_update_fields.append('name')
+                if new_logo_url or remove_logo or data.get('logo_url'):
+                    vendor.user.avatar_url = vendor.logo_url or ''
+                    user_update_fields.append('avatar_url')
+                if user_update_fields:
+                    vendor.user.save(update_fields=user_update_fields)
         except ValidationError as exc:
             if new_logo_url:
                 delete_vendor_logo(new_logo_url)

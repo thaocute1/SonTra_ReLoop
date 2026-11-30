@@ -57,6 +57,14 @@ export default function VendorGuidesPanel() {
 
   const submit = async (event) => {
     event.preventDefault();
+    const normalizedLicense = form.license_number.trim().toLowerCase();
+    if (
+      normalizedLicense &&
+      guides.some((g) => (g.license_number || "").trim().toLowerCase() === normalizedLicense)
+    ) {
+      setError("Số thẻ / giấy phép HDV này đã tồn tại trong danh sách hướng dẫn viên.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {

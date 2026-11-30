@@ -191,11 +191,34 @@ class AdminUserListView(APIView):
                 Q(phone__icontains=search)
             )
 
+        from apps.vendors.models import Vendors
+
+        page_users = list(qs[:100])
+        user_ids = [u.id for u in page_users]
+        vendor_map = {
+            row['user_id']: row
+            for row in Vendors.objects.filter(
+                user_id__in=user_ids,
+                deleted_at__isnull=True,
+            ).values('user_id', 'brand_name', 'logo_url')
+        }
+
         results = []
-        for u in qs[:100]:
+        for u in page_users:
+            vendor_info = vendor_map.get(u.id)
+            display_name = (
+                (vendor_info.get('brand_name') if vendor_info else None)
+                or u.name
+                or u.email.split('@')[0]
+            )
+            avatar_url = (
+                (vendor_info.get('logo_url') if vendor_info else None)
+                or u.avatar_url
+                or ''
+            )
             results.append({
                 'id': u.id,
-                'name': u.name or u.email.split('@')[0],
+                'name': display_name,
                 'email': u.email or '',
                 'phone': u.phone or '',
                 'role': u.role,
@@ -208,7 +231,7 @@ class AdminUserListView(APIView):
                 }.get(u.role, u.role),
                 'status': u.status or 'active',
                 'total_eco_points': u.total_eco_points or 0,
-                'avatar_url': u.avatar_url or '',
+                'avatar_url': avatar_url,
                 'created_at': u.created_at.strftime('%d/%m/%Y') if u.created_at else 'Chưa ghi nhận'
             })
 

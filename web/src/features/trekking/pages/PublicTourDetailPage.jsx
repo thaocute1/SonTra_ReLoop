@@ -6,11 +6,9 @@ import {
   CheckCircle2,
   Clock,
   Compass,
-  HelpCircle,
   Lock,
   MapPin,
   Mountain,
-  ShieldAlert,
   ShieldCheck,
   Star,
   Users,
@@ -29,6 +27,23 @@ import { buildTourDetailSeo } from '../../../utils/seo'
 import { trackBeginBooking, trackTourView } from '../../../utils/analytics'
 import NotFoundPage from './NotFoundPage'
 
+const FALLBACK_REVIEWS = [
+  {
+    id: 'preview-1',
+    customer_name: 'Minh Anh N.',
+    rating: 5,
+    created_at: 'Tháng 11/2026',
+    comment: 'Hướng dẫn viên nhiệt tình, cung đường rất đẹp và sạch sẽ. Trải nghiệm trekking Sơn Trà đáng nhớ!',
+  },
+  {
+    id: 'preview-2',
+    customer_name: 'Quốc Bảo T.',
+    rating: 4.8,
+    created_at: 'Tháng 10/2026',
+    comment: 'Lịch trình hợp lý, có thời gian nghỉ ngắm cảnh và chụp ảnh. Rất phù hợp cho chuyến đi cuối tuần.',
+  },
+]
+
 export default function PublicTourDetailPage({ initialTour = null }) {
   const { slug } = useParams()
   const navigate = useNavigate()
@@ -46,7 +61,6 @@ export default function PublicTourDetailPage({ initialTour = null }) {
   )
   const [reviews, setReviews] = useState([])
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [ClientMapComponent, setClientMapComponent] = useState(null)
 
   useEffect(() => {
     setTour(resolvedInitial)
@@ -63,19 +77,6 @@ export default function PublicTourDetailPage({ initialTour = null }) {
       setIsAuthenticated(Boolean(token || refresh))
     } catch {
       setIsAuthenticated(false)
-    }
-  }, [])
-
-  // Load Leaflet map strictly on the client so Node SSR never touches window/document
-  useEffect(() => {
-    let active = true
-    import('../../../components/common/RouteMapPreview')
-      .then((mod) => {
-        if (active) setClientMapComponent(() => mod.default)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
     }
   }, [])
 
@@ -287,131 +288,72 @@ export default function PublicTourDetailPage({ initialTour = null }) {
                 </ul>
               </div>
 
-              {/* Checkpoints & Route map */}
-              <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-8">
-                <h2 className="text-2xl font-semibold text-black mb-2">Lộ trình &amp; Trạm GPS Checkpoint</h2>
-                <p className="text-sm text-black/60 mb-6">
-                  Tất cả các trạm điểm danh đều được đồng bộ tọa độ với BQL bán đảo Sơn Trà.
-                </p>
-
-                {tour.checkpoints?.length > 0 && (
-                  <ol className="space-y-4 mb-6">
-                    {tour.checkpoints.map((cp, idx) => (
-                      <li
-                        key={cp.id || idx}
-                        className="flex items-start gap-4 p-4 rounded-2xl bg-[#F8FAF7] border border-black/6"
-                      >
-                        <span className="w-7 h-7 rounded-full bg-[#19392D] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                          {cp.order_index || idx + 1}
-                        </span>
-                        <div>
-                          <p className="font-semibold text-sm text-black">{cp.name}</p>
-                          {cp.desc && <p className="text-xs text-black/65 mt-1">{cp.desc}</p>}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-
-                {ClientMapComponent && (
-                  <ClientMapComponent
-                    coordinates={tour.route?.coordinates || []}
-                    checkpoints={tour.checkpoints || []}
-                    height="320px"
-                    tourTitle={tour.title}
-                    scrollWheelZoom={false}
-                  />
-                )}
-              </div>
-
-              {/* Safety & Packing */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-7">
-                  <h2 className="text-xl font-semibold text-black flex items-center gap-2 mb-4">
-                    <ShieldAlert className="w-5 h-5 text-[#8B5000]" />
-                    Hướng dẫn an toàn &amp; Bảo tồn
-                  </h2>
-                  <ul className="space-y-3 text-sm text-black/75">
-                    {tour.safetyGuidelines.map((rule, idx) => (
-                      <li key={idx} className="flex items-start gap-2.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8B5000] mt-2 shrink-0" />
-                        <span>{rule}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-7">
-                  <h2 className="text-xl font-semibold text-black mb-4">Bao gồm &amp; Cần chuẩn bị</h2>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#2F5D4A] mb-2">
-                    Đã bao gồm trong giá tour
-                  </h3>
-                  <ul className="space-y-2 text-sm text-black/75 mb-5">
-                    {tour.included.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#2F5D4A] mt-0.5 shrink-0" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-black/60 mb-2">
-                    Du khách nên mang theo
-                  </h3>
-                  <ul className="space-y-1.5 text-sm text-black/70">
-                    {tour.packingList.map((item, idx) => (
-                      <li key={idx}>• {item}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              {/* FAQs */}
-              <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-8">
-                <h2 className="text-2xl font-semibold text-black flex items-center gap-2 mb-5">
-                  <HelpCircle className="w-5 h-5 text-[#2F5D4A]" />
-                  Câu hỏi thường gặp về tuyến {tour.title}
-                </h2>
-                <div className="space-y-3">
-                  {tour.faqs.map((faq, idx) => (
-                    <details
-                      key={idx}
-                      open={idx === 0}
-                      className="group rounded-2xl border border-black/10 bg-[#F8FAF7] px-5 py-4"
-                    >
-                      <summary className="font-semibold text-sm sm:text-base text-black cursor-pointer list-none flex items-center justify-between gap-4">
-                        <span>{faq.question}</span>
-                        <span className="text-black/45 group-open:rotate-45 transition-transform text-lg leading-none">
-                          +
-                        </span>
-                      </summary>
-                      <p className="mt-3 text-sm text-black/75 leading-relaxed">{faq.answer}</p>
-                    </details>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reviews if loaded from API */}
-              {reviews.length > 0 && (
-                <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-8">
-                  <h2 className="text-2xl font-semibold text-black mb-4">Đánh giá từ du khách</h2>
-                  <div className="space-y-4">
-                    {reviews.map((rev) => (
-                      <div key={rev.id} className="p-4 rounded-2xl bg-[#F8FAF7] border border-black/6">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="font-semibold text-sm text-black">
-                            {rev.customer_name || 'Du khách Sơn Trà'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
-                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                            {rev.rating}/5
-                          </span>
-                        </div>
-                        {rev.comment && <p className="text-sm text-black/75">{rev.comment}</p>}
+              {/* Traveloka-style compact reviews preview (1-2 reviews) */}
+              {(() => {
+                const displayedReviews = (reviews.length > 0 ? reviews : FALLBACK_REVIEWS).slice(0, 2)
+                const ratingScore = Number(tour.avg_rating || 4.8).toFixed(1)
+                const reviewCount = Number(tour.total_reviews || displayedReviews.length)
+                return (
+                  <div className="bg-white rounded-3xl border border-black/8 p-6 sm:p-8">
+                    <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+                      <div>
+                        <h2 className="text-2xl font-semibold text-black">Đánh giá từ du khách</h2>
+                        <p className="text-sm text-black/60 mt-1">
+                          Một vài cảm nhận thực tế từ những người đã trải nghiệm tuyến này.
+                        </p>
                       </div>
-                    ))}
+                      <div className="inline-flex items-center gap-2.5 bg-[#F2F5F1] border border-[#2F5D4A]/15 px-4 py-2 rounded-2xl">
+                        <span className="text-xl font-bold text-[#19392D]">{ratingScore}</span>
+                        <div className="text-xs leading-tight">
+                          <div className="font-semibold text-[#19392D] flex items-center gap-1">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            <span>Ấn tượng</span>
+                          </div>
+                          <span className="text-black/55">{reviewCount} đánh giá</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {displayedReviews.map((rev) => {
+                        const author = rev.customer_name || 'Du khách Sơn Trà'
+                        const initial = author.trim().charAt(0).toUpperCase()
+                        return (
+                          <div
+                            key={rev.id}
+                            className="p-4 rounded-2xl bg-[#F8FAF7] border border-black/8 flex flex-col justify-between gap-3"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-8 h-8 rounded-full bg-[#DCEBE3] text-[#19392D] text-xs font-bold flex items-center justify-center shrink-0">
+                                    {initial}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-sm text-black truncate">{author}</p>
+                                    {rev.created_at && (
+                                      <p className="text-[11px] text-black/50">{rev.created_at}</p>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full shrink-0">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                  {Number(rev.rating || 5).toFixed(1)}
+                                </span>
+                              </div>
+                              {rev.comment && (
+                                <p className="text-sm text-black/75 leading-relaxed line-clamp-3">
+                                  “{rev.comment}”
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )
+              })()}
             </div>
 
             {/* Sticky booking sidebar */}

@@ -9,6 +9,7 @@ export default function VendorAvatar({
   logoUrl,
   brandName = '',
   fallbackText,
+  alt,
   className = 'sr-avatar',
   imgClassName,
   fallback,
@@ -24,7 +25,7 @@ export default function VendorAvatar({
     return (
       <img
         src={src}
-        alt={brandName ? `Logo ${brandName}` : 'Logo đối tác'}
+        alt={alt ?? (brandName ? `Logo ${brandName}` : 'Logo đối tác')}
         onError={() => setFailed(true)}
         className={
           imgClassName ||

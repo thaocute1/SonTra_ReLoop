@@ -226,6 +226,18 @@ class VendorGuideCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError('Số điện thoại này đã được sử dụng.')
         return value or None
 
+    def validate_license_number(self, value):
+        value = (value or '').strip()
+        if not value:
+            return ''
+        if Guides.objects.filter(
+            license_number__iexact=value,
+            user__deleted_at__isnull=True,
+            vendor__deleted_at__isnull=True,
+        ).exists():
+            raise serializers.ValidationError('Số thẻ / giấy phép HDV này đã được sử dụng.')
+        return value
+
 
 class VendorReviewActionSerializer(serializers.Serializer):
     """

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/axios";
 import { PageHeader, SaasSelect } from "../../components/ui/SaasPrimitives";
+import VendorAvatar from "../../components/vendor/VendorAvatar";
 
 const DEPARTMENT_OPTIONS = [
   { value: "Đội kiểm lâm Sơn Trà", label: "Đội kiểm lâm Sơn Trà" },
@@ -103,9 +104,12 @@ const UsersListView = ({ users, loading, onRefresh, onToggleStatus }) => {
                   <tr key={user.id}>
                     <td>
                       <div className="flex items-center gap-2.5">
-                        <span className="sr-avatar" aria-hidden="true">
-                          {user.name ? user.name.charAt(0).toUpperCase() : "U"}
-                        </span>
+                        <VendorAvatar
+                          logoUrl={user.avatar_url}
+                          brandName={user.name || "U"}
+                          fallbackText={user.name ? user.name.charAt(0).toUpperCase() : "U"}
+                          alt=""
+                        />
                         <span className="font-semibold">{user.name || "Người dùng ReLoop"}</span>
                       </div>
                     </td>

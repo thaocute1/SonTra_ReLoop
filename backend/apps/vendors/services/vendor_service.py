@@ -35,10 +35,12 @@ class VendorService:
         email = data.get('email')
 
         with transaction.atomic():
+            logo_url = data.get('logo_url') or ''
             user = Users.objects.create(
                 name=brand_name,
                 email=email,
                 phone=data.get('phone') or None,
+                avatar_url=logo_url or None,
                 role='vendor_admin',
                 status='unverified'
             )
@@ -49,7 +51,7 @@ class VendorService:
                 user=user,
                 vendor_type=data.get('vendor_type', 'tour_operator'),
                 brand_name=brand_name,
-                logo_url=data.get('logo_url') or '',
+                logo_url=logo_url,
                 business_license_code=data.get('business_license_code') or data.get('tax_number') or '',
                 phone=data.get('phone') or '',
                 email=email,
